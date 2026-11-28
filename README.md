@@ -53,7 +53,10 @@ A key can be given to more than one letter (for example `ɣ` for **G** and **t**
 meaning is shown and the others are listed under it, faded — letter by letter, inside the word
 (three rows are visible, more scroll). The first meaning is the letter that has the key as its **first** key;
 on a tie the capital letter comes first, then a–z.
-Interpret chips (all of them show decoded normal text): **Words** (the faded meanings) · **Normal** (first meanings) · **Key 2, Key 3, …** (every key read with its 2nd, 3rd … meaning) · **Mixed** (random meaning per key) · **All**.
+Interpret chips (all show decoded normal text): **Words** (the faded meanings) · **Key 1, Key 2, …** · **Mixed** · **All**.
+**Key n** reads the text as if it was written with every letter's *n*-th key. Example: `Л` is V's first key and Y's third key —
+Key 1 reads it as **V**, Key 3 reads it as **Y**. A symbol that is not an *n*-th key keeps its normal meaning, and a Key that would
+repeat an earlier one is skipped. **Mixed** picks a random meaning for every ambiguous symbol.
 
 ## Reverse mode: one output per key
 **Key 1, Key 2, …** — Key *n* uses every letter's *n*-th key (its primary key if it has fewer), plus **Mixed** (random key per letter, **Reroll**) and **All**.

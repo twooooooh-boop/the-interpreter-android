@@ -90,6 +90,9 @@ private const val VIEW_MIXED = -1
 
 private data class ViewChip(val view: Int, val label: String)
 
+/** One output of a "Key n" chip; [number] is the key number shown to the user (Key 1 = 1). */
+private class KeyOutput(val number: Int, val text: String)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InterpreterScreen(
@@ -109,31 +112,31 @@ fun InterpreterScreen(
     val tables = remember(keymap, language) { keymap.tables(language) }
     val textStyle = if (split) CipherTextStyle.copy(fontSize = 16.sp, lineHeight = 24.sp) else CipherTextStyle
 
-    // Interpret: normal text + the message written in each key style. Reverse: one output per key.
+    // One output per key number (Key 1, Key 2 …) in BOTH modes:
+    //  Reverse:   the text encoded with every letter's n-th key.
+    //  Interpret: the text decoded as if it was written with every letter's n-th key (decoded text).
     val keyOutputs = remember(input, mode, tables) {
-        if (interpret) Interpreter.allReadings(input, tables) else Interpreter.allVariants(input, tables)
+        if (interpret) {
+            Interpreter.readings(input, tables).map { KeyOutput(it.index + 1, it.text) }
+        } else {
+            Interpreter.allVariants(input, tables).mapIndexed { i, text -> KeyOutput(i + 1, text) }
+        }
     }
     val normalText = remember(input, mode, tables) { if (interpret) Interpreter.decode(input, tables) else "" }
-    val multi = keyOutputs.size > 1
-    // Does any key of the input stand for more than one letter?
+    // Interpret: does any symbol of the input stand for more than one letter?
     val ambiguous = remember(input, mode, tables) { interpret && Interpreter.hasAmbiguity(input, tables) }
+    val showMixed = if (interpret) ambiguous else keyOutputs.size > 1
 
     var selection by rememberSaveable(mode) { mutableStateOf(if (interpret) VIEW_WORDS else 0) }
     var mixSeed by rememberSaveable { mutableStateOf(1L) }
 
-    val chips = remember(multi, interpret, keyOutputs.size) {
+    val chips = remember(ambiguous, interpret, keyOutputs) {
         buildList<ViewChip> {
-            if (multi) {
-                if (interpret) {
-                    // every Interpret output is decoded text: Normal = first meanings, Key 2, 3 … = later meanings
-                    add(ViewChip(VIEW_WORDS, "Words"))
-                    add(ViewChip(VIEW_NORMAL, "Normal"))
-                    for (i in 1 until keyOutputs.size) add(ViewChip(i, "Key ${i + 1}"))
-                } else {
-                    for (i in keyOutputs.indices) add(ViewChip(i, "Key ${i + 1}"))
-                }
-                add(ViewChip(VIEW_MIXED, "Mixed"))
-                add(ViewChip(VIEW_ALL, "All"))
+            if (interpret && ambiguous) add(ViewChip(VIEW_WORDS, "Words"))
+            if (showMixed || keyOutputs.size > 1) {
+                keyOutputs.forEachIndexed { i, out -> add(ViewChip(i, "Key ${out.number}")) }
+                if (showMixed) add(ViewChip(VIEW_MIXED, "Mixed"))
+                if (keyOutputs.size > 1) add(ViewChip(VIEW_ALL, "All"))
             }
         }
     }
@@ -146,37 +149,33 @@ fun InterpreterScreen(
     val wordLayout = remember(input, tables, view, interpret) {
         if (interpret && view == VIEW_WORDS) Interpreter.readWords(input, tables) else null
     }
-    val mixed = remember(input, tables, mixSeed, multi, interpret) {
+    val mixed = remember(input, tables, mixSeed, showMixed, interpret) {
         when {
-            !multi -> ""
+            !showMixed -> ""
             interpret -> Interpreter.decodeMixed(input, tables, mixSeed)
             else -> Interpreter.encodeMixed(input, tables, mixSeed)
         }
     }
-    val cards = remember(normalText, keyOutputs, interpret) {
-        buildList<Pair<String, String>> {
-            if (interpret) add("NORMAL TEXT" to normalText)
-            keyOutputs.forEachIndexed { i, text -> if (!(interpret && i == 0)) add("KEY ${i + 1}" to text) }
-        }
-    }
+    val cards = remember(keyOutputs) { keyOutputs.map { "KEY ${it.number}" to it.text } }
     val output = when (view) {
         VIEW_WORDS, VIEW_NORMAL -> normalText
         VIEW_MIXED -> mixed
         VIEW_ALL -> cards.joinToString("\n\n") { it.second }
-        else -> keyOutputs.getOrElse(view) { "" }
+        else -> keyOutputs.getOrNull(view)?.text.orEmpty()
     }
 
+    val shownNumber = keyOutputs.getOrNull(view)?.number ?: 1
     val outputLabel = when {
         view == VIEW_WORDS -> "OUTPUT  ·  WORDS"
         view == VIEW_NORMAL -> "OUTPUT  ·  NORMAL TEXT"
         view == VIEW_ALL -> "OUTPUT  ·  ALL ${cards.size}"
         view == VIEW_MIXED -> "OUTPUT  ·  MIXED KEYS"
-        interpret -> "OUTPUT  ·  KEY ${view + 1} READING"
+        interpret -> "OUTPUT  ·  KEY $shownNumber READING"
         else -> "OUTPUT  ·  ENCODED"
     }
     val outputDetail = buildString {
         append(output.length).append(" chars")
-        if (!interpret && multi && view >= 0) append("  ·  key ${view + 1} of ${keyOutputs.size}")
+        if (!interpret && keyOutputs.size > 1 && view >= 0) append("  ·  key $shownNumber of ${keyOutputs.last().number}")
     }
 
     val clipboard = LocalClipboardManager.current

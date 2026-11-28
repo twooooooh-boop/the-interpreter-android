@@ -124,39 +124,58 @@ object Interpreter {
     }
 
     // ---- Interpret mode: several DECODED readings of the same text ---------------------------------
+    //
+    // Reading n decodes the text as if it was WRITTEN with every letter's n-th key (Key 1 = first keys,
+    // Key 2 = second keys ...). One symbol can be the first key of one letter and the third key of
+    // another (for example "\u041B" = V and Y): Key 1 reads it as V, Key 3 reads it as Y.
+    // A symbol that is not an n-th key of any letter keeps its normal (first) meaning.
 
-    /** How many readings [input] has: the most meanings any of its keys has (at least 1). */
+    /** One decoded reading; [index] is 0-based (Key 1 = 0). */
+    class Reading(val index: Int, val text: String)
+
+    private fun keyNumber(letter: String, key: String, tables: CipherTables): Int =
+        tables.keysByLetter[letter[0]]?.indexOf(key) ?: -1
+
+    /** How many key numbers the symbols of [input] go up to (at least 1). */
     fun readingCount(input: String, tables: CipherTables): Int {
-        var most = 1
+        var most = 0
         for (t in tokenize(input, tables)) {
-            val n = 1 + t.alternates.size
-            if (n > most) most = n
+            if (t.kind != TokenKind.KEY) continue
+            val key = input.substring(t.start, t.end)
+            for (letter in listOf(t.letter!!) + t.alternates) most = maxOf(most, keyNumber(letter, key, tables))
         }
-        return most
+        return most + 1
     }
 
-    /**
-     * Reading number [index] (0 = every key read with its first meaning = [decode]). A key with fewer
-     * meanings keeps its first meaning. The result is always normal text.
-     */
+    /** Reading number [index]: the text decoded as if every letter had been written with its [index]-th key. */
     fun decodeReading(input: String, tables: CipherTables, index: Int): String =
-        decodeWith(input, tables) { meanings -> meanings.getOrElse(index) { meanings[0] } }
+        decodeWith(input, tables) { key, meanings ->
+            meanings.firstOrNull { keyNumber(it, key, tables) == index } ?: meanings[0]
+        }
 
-    fun allReadings(input: String, tables: CipherTables): List<String> =
-        List(readingCount(input, tables)) { decodeReading(input, tables, it) }
+    /** The readings that differ from each other (Key 1 always first), each with its key number. */
+    fun readings(input: String, tables: CipherTables): List<Reading> {
+        val out = ArrayList<Reading>()
+        val seen = HashSet<String>()
+        for (i in 0 until readingCount(input, tables)) {
+            val text = decodeReading(input, tables, i)
+            if (seen.add(text)) out.add(Reading(i, text))
+        }
+        return out
+    }
 
     /** Every ambiguous key gets a random one of its meanings. Same [seed] = same result. */
     fun decodeMixed(input: String, tables: CipherTables, seed: Long): String {
         val random = java.util.Random(seed)
-        return decodeWith(input, tables) { meanings -> meanings[random.nextInt(meanings.size)] }
+        return decodeWith(input, tables) { _, meanings -> meanings[random.nextInt(meanings.size)] }
     }
 
-    private fun decodeWith(input: String, tables: CipherTables, pick: (List<String>) -> String): String {
+    private fun decodeWith(input: String, tables: CipherTables, pick: (key: String, meanings: List<String>) -> String): String {
         val out = StringBuilder()
         val unknown = LinkedHashMap<String, Int>()
         for (t in tokenize(input, tables)) {
             when (t.kind) {
-                TokenKind.KEY -> out.append(pick(listOf(t.letter!!) + t.alternates))
+                TokenKind.KEY -> out.append(pick(input.substring(t.start, t.end), listOf(t.letter!!) + t.alternates))
                 TokenKind.PASS -> out.append(input, t.start, t.end)
                 TokenKind.UNKNOWN -> {
                     val number = unknown.getOrPut(input.substring(t.start, t.end)) { unknown.size + 1 }

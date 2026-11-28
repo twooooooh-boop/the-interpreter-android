@@ -97,31 +97,66 @@ class SharedKeysTest {
         assertEquals(s, KeymapCodec.decode(KeymapCodec.encode(s)))
     }
 
-    @Test
-    fun interpretReadingsAreAlwaysDecodedText() {
-        var s = tAlsoGamma()
-        s = s.addKey(demon, 'x', gamma).state                      // gamma: G, t, x
-        val t = s.tables(demon)
-        val input = "$gamma\u0449 $gamma"                          // gamma m gamma
-        assertEquals(3, Interpreter.readingCount(input, t))
-        assertEquals(listOf("Gm G", "tm t", "xm x"), Interpreter.allReadings(input, t))
-        assertEquals(Interpreter.decode(input, t), Interpreter.decodeReading(input, t, 0))
-        for (seed in 1L..10L) {
-            val mixed = Interpreter.decodeMixed(input, t, seed)
-            assertTrue(mixed.length == 4 && mixed[1] == 'm' && mixed[0] in "Gtx" && mixed[3] in "Gtx")
-        }
-        assertEquals(1, Interpreter.readingCount("\u0434\u0449", t))   // nothing ambiguous -> one reading
+    // The user's own map (from their backup): J = "\u0245", V = "\u041B", Y = "\u03BB", "\u039B", "\u041B"
+    // so "\u041B" is V's first key and Y's third key.
+    private fun userMap(): KeymapState {
+        val table = DefaultKeys.of(demon).toMutableMap()
+        table['J'] = listOf("\u0245")
+        table['V'] = listOf("\u041B")
+        table['Y'] = listOf("\u03BB", "\u039B", "\u041B")
+        return KeymapState().importMaps(mapOf(demon to table))
     }
 
     @Test
-    fun savedInterpretSessionNamesTheExtraReadings() {
-        val t = tAlsoGamma().tables(demon)
-        val readings = Interpreter.allReadings(gamma, t)
-        val plan = SessionPlanner.plan(demon, Mode.INTERPRET, gamma, readings[0], t, java.util.Date(0L), readings.drop(1), 2, "output(NORMAL)")
+    fun keyNReadsTheTextAsIfWrittenWithEveryLettersNthKey() {
+        val s = userMap()
+        val t = s.tables(demon)
+        assertEquals(listOf('V', 'Y'), s.lettersOf(demon, "\u041B"))
+        // lambda = Y's 1st key, Lambda = Y's 2nd key, Cyrillic El = V's 1st key and Y's 3rd key
+        val input = "\u03BB\u039B\u041B"
+        assertEquals("YYV", Interpreter.decode(input, t))
+        assertEquals("YYV", Interpreter.decodeReading(input, t, 0))     // Key 1
+        assertEquals("YYV", Interpreter.decodeReading(input, t, 1))     // Key 2: nothing is a 2nd key of another letter
+        assertEquals("YYY", Interpreter.decodeReading(input, t, 2))     // Key 3: El is Y's 3rd key
+        val readings = Interpreter.readings(input, t)
+        assertEquals(listOf(0, 2), readings.map { it.index })           // Key 2 would repeat Key 1, so it is skipped
+        assertEquals(listOf("YYV", "YYY"), readings.map { it.text })
+    }
+
+    @Test
+    fun readingsAreAlwaysDecodedTextAndKeyOneIsTheNormalDecode() {
+        val t = userMap().tables(demon)
+        for (input in listOf("\u041B", "\u041B\u0434 \u03BB", "\u00F1 \u041B", "hello")) {
+            val all = Interpreter.readings(input, t)
+            assertEquals(Interpreter.decode(input, t), all[0].text)
+            assertEquals(0, all[0].index)
+        }
+        assertEquals(1, Interpreter.readings("\u0434\u0449 hello", t).size)   // nothing ambiguous -> one reading
+        assertEquals("V", Interpreter.decodeReading("\u041B", t, 0))
+        assertEquals("Y", Interpreter.decodeReading("\u041B", t, 2))
+    }
+
+    @Test
+    fun mixedPicksAnyMeaning() {
+        val t = userMap().tables(demon)
+        val seen = HashSet<String>()
+        for (seed in 1L..20L) seen.add(Interpreter.decodeMixed("\u041B\u041B\u041B\u041B", t, seed))
+        assertTrue(seen.size > 1)
+        for (text in seen) assertTrue(text.all { it == 'V' || it == 'Y' })
+    }
+
+    @Test
+    fun savedInterpretSessionNamesTheReadingsByKeyNumber() {
+        val t = userMap().tables(demon)
+        val readings = Interpreter.readings("\u041B", t)           // Key 1 and Key 3
+        val plan = SessionPlanner.plan(
+            demon, Mode.INTERPRET, "\u041B", readings[0].text, t, java.util.Date(0L),
+            readings.drop(1).map { it.text }, 2, "output(NORMAL)", readings.drop(1).map { it.index + 1 },
+        )
         assertEquals(
-            listOf("input(DEMON).txt", "output(NORMAL).txt", "output(NORMAL)-key2.txt", "MISSING.txt"),
+            listOf("input(DEMON).txt", "output(NORMAL).txt", "output(NORMAL)-key3.txt", "MISSING.txt"),
             plan.files.map { it.name },
         )
-        assertEquals("t", plan.files[2].content)
+        assertEquals("Y", plan.files[2].content)
     }
 }

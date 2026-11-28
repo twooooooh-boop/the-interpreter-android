@@ -45,12 +45,12 @@ class InterpreterViewModel(application: Application) : AndroidViewModel(applicat
                 val variants = Interpreter.allVariants(input, tables)
                 SessionPlanner.plan(lang, m, input, variants[0], tables, extraOutputs = variants.drop(1))
             } else {
-                val readings = Interpreter.allReadings(input, tables)
+                val readings = Interpreter.readings(input, tables)
                 SessionPlanner.plan(
-                    lang, m, input, readings[0], tables,
-                    extraOutputs = readings.drop(1),
-                    firstExtraKey = 2,
+                    lang, m, input, readings[0].text, tables,
+                    extraOutputs = readings.drop(1).map { it.text },
                     extraBaseName = "output(NORMAL)",
+                    extraNumbers = readings.drop(1).map { it.index + 1 },
                 )
             }
             val name = app.saves.write(root, plan)

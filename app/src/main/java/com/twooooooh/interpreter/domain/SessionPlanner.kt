@@ -20,6 +20,7 @@ object SessionPlanner {
         extraOutputs: List<String> = emptyList(),
         firstExtraKey: Int = 2,
         extraBaseName: String? = null,
+        extraNumbers: List<Int>? = null,
     ): SessionPlan {
         val lang = language.displayName.uppercase(Locale.ROOT)
         val entryName: String
@@ -37,7 +38,7 @@ object SessionPlanner {
                 SessionFile(inputName, input),
                 SessionFile(outputName, output),
             ) + extraOutputs.mapIndexed { i, text ->
-                SessionFile("${extraBaseName ?: "output($lang)"}-key${i + firstExtraKey}.txt", text)
+                SessionFile("${extraBaseName ?: "output($lang)"}-key${extraNumbers?.getOrNull(i) ?: (i + firstExtraKey)}.txt", text)
             } + listOf(
                 SessionFile("MISSING.txt", Interpreter.missingReport(input, tables)),
             ),
