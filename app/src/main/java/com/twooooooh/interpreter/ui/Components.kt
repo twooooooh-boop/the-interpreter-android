@@ -154,12 +154,12 @@ fun Pill(
     val shape = RoundedCornerShape(15.dp)
     Box(
         modifier = modifier
-            .height(30.dp)
+            .height(28.dp)
             .clip(shape)
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
             .border(1.dp, if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = Space.m),
+            .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

@@ -180,13 +180,10 @@ fun InterpreterScreen(
         else -> keyOutputs.getOrNull(view)?.text.orEmpty()
     }
 
-    val shownNumber = keyOutputs.getOrNull(view)?.number ?: 1
     val outputLabel = when {
-        view == VIEW_WORDS -> "WORDS"
-        view == VIEW_NORMAL -> "NORMAL TEXT"
         view == VIEW_ALL -> "ALL ${cards.size} OUTPUTS"
         view == VIEW_MIXED -> "MIXED KEYS"
-        interpret -> "KEY $shownNumber READING"
+        interpret -> "NORMAL TEXT"
         else -> "ENCODED"
     }
 
@@ -259,6 +256,8 @@ fun InterpreterScreen(
             LayoutMode.STACKED -> false
         }
         val textStyle = if (split) CipherTextStyle.copy(fontSize = 16.sp, lineHeight = 24.sp) else CipherTextStyle
+        val outputStyle = if (split) CipherTextStyle.copy(fontSize = 17.sp, lineHeight = 26.sp)
+        else CipherTextStyle.copy(fontSize = 21.sp, lineHeight = 32.sp)
 
         val inputPane: @Composable (Modifier) -> Unit = { paneModifier ->
             InputPane(
@@ -282,7 +281,7 @@ fun InterpreterScreen(
                 output = output,
                 wordLayout = wordLayout,
                 cards = cards,
-                textStyle = textStyle,
+                textStyle = outputStyle,
                 onCopy = { text, message -> copy(text, message) },
                 onReroll = { mixSeed += 1 },
                 onUseAsInput = { useOutputAsInput() },
@@ -355,14 +354,14 @@ fun InterpreterScreen(
                                 .padding(vertical = Space.s),
                         )
                     }
-                    outputPane(Modifier.weight(1f).fillMaxWidth())
+                    outputPane(Modifier.weight(if (imeVisible) 1f else 1.5f).fillMaxWidth())
                 }
             }
 
             Spacer(Modifier.height(Space.s))
 
             // The key bar only shows while you are typing an encoded text.
-            if (interpret && (inputFocused || imeVisible)) {
+            if (interpret && imeVisible) {
                 KeyStrip(
                     language = language,
                     keymap = keymap,
@@ -687,7 +686,7 @@ private fun OutputPane(
         },
         footer = {
             Text(
-                text = "${output.length} chars",
+                text = "${output.length} chars" + if (view == VIEW_WORDS) "  ·  faded letters = other possible meanings" else "",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = Space.l, vertical = Space.s),
@@ -734,27 +733,29 @@ private fun OutputPane(
     }
 }
 
-/** Words · KEY 1 2 3 · Mixed · All, as one slim row of pills. */
+/** Words · KEY 1 2 3 · Mixed · All: the pills wrap, so none is ever cut off. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OutputSelector(chips: List<ViewChip>, view: Int, onSelect: (Int) -> Unit) {
-    Row(
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .padding(start = Space.l, end = Space.l, bottom = Space.s),
-        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         var keyCaptionShown = false
         for (chip in chips) {
             if (chip.view >= 0 && !keyCaptionShown) {
                 keyCaptionShown = true
-                Text(
-                    text = "KEY",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = Space.xs),
-                )
+                Box(Modifier.height(28.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "KEY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = Space.xs),
+                    )
+                }
             }
             Pill(label = chip.label, selected = view == chip.view, onClick = { onSelect(chip.view) })
         }
@@ -773,11 +774,6 @@ private fun InterlinearView(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            text = "Faded letters: other things the same key can mean",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
-        )
         for (line in layout.lines) {
             if (line.isEmpty()) {
                 Spacer(Modifier.height(6.dp))
