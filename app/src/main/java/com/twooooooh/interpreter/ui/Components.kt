@@ -1,57 +1,242 @@
 package com.twooooooh.interpreter.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.twooooooh.interpreter.domain.CipherLanguage
 import com.twooooooh.interpreter.ui.theme.KeyTextStyle
+import com.twooooooh.interpreter.ui.theme.Space
 
+/** Slim title bar: the title on the left, icon actions on the right. */
 @Composable
-fun ScreenTitle(
+fun AppTopBar(
     title: String,
     modifier: Modifier = Modifier,
-    trailing: @Composable () -> Unit = {},
+    navigation: (@Composable () -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 12.dp, bottom = 8.dp),
+            .height(56.dp)
+            .padding(start = if (navigation != null) Space.xs else Space.l, end = Space.xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(text = title, style = MaterialTheme.typography.headlineMedium)
-        trailing()
+        navigation?.invoke()
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        actions()
+    }
+}
+
+/** A 40dp icon button (the only kind of small action button the app uses). */
+@Composable
+fun IconAction(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = modifier.size(40.dp)) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = if (enabled) tint else tint.copy(alpha = 0.38f),
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+/** Equal-width options in one rounded container; the selected one is filled. */
+@Composable
+fun SegmentedControl(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            options.forEachIndexed { index, label ->
+                val selected = index == selectedIndex
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                        .clickable { onSelect(index) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
-fun LanguageChips(
+fun LanguageSwitcher(
     selected: CipherLanguage,
     onSelect: (CipherLanguage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    SegmentedControl(
+        options = CipherLanguage.entries.map { it.displayName },
+        selectedIndex = CipherLanguage.entries.indexOf(selected),
+        onSelect = { onSelect(CipherLanguage.entries[it]) },
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
+/** Small rounded option (used for the output selector and the key bar). */
+@Composable
+fun Pill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(15.dp)
+    Box(
+        modifier = modifier
+            .height(30.dp)
+            .clip(shape)
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+            .border(1.dp, if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = Space.m),
+        contentAlignment = Alignment.Center,
     ) {
-        for (language in CipherLanguage.entries) {
-            FilterChip(
-                selected = language == selected,
-                onClick = { onSelect(language) },
-                label = { Text(language.displayName) },
-            )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}
+
+/** A flat card with a small caps label and icon actions on top, [content] below and an optional [footer]. */
+@Composable
+fun PaneCard(
+    label: String,
+    modifier: Modifier = Modifier,
+    toolbar: @Composable RowScope.() -> Unit = {},
+    footer: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .padding(start = Space.l, end = Space.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                toolbar()
+            }
+            content()
+            footer?.invoke()
+        }
+    }
+}
+
+class MenuItem(
+    val label: String,
+    val checked: Boolean = false,
+    val enabled: Boolean = true,
+    val onClick: () -> Unit,
+)
+
+/** The ⋮ button with a dropdown of [items]. */
+@Composable
+fun OverflowMenu(items: List<MenuItem>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconAction(Icons.Default.MoreVert, "More options", onClick = { open = true })
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (item in items) {
+                val trailing: (@Composable () -> Unit)? =
+                    if (item.checked) ({ Icon(Icons.Default.Check, contentDescription = null) }) else null
+                DropdownMenuItem(
+                    text = { Text(item.label) },
+                    enabled = item.enabled,
+                    onClick = {
+                        open = false
+                        item.onClick()
+                    },
+                    trailingIcon = trailing,
+                )
+            }
         }
     }
 }
@@ -64,9 +249,9 @@ fun KeyChip(text: String, primary: Boolean, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .background(container, MaterialTheme.shapes.small)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = Space.s, vertical = 3.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = text, style = KeyTextStyle, color = content)
+        Text(text = text, style = KeyTextStyle.copy(fontSize = 15.sp), color = content)
     }
 }

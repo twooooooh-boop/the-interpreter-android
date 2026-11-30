@@ -1,6 +1,9 @@
 package com.twooooooh.interpreter.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -34,8 +37,10 @@ private enum class Destination(val label: String, val icon: ImageVector) {
     SETTINGS("Settings", Icons.Default.Settings),
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MainScreen() {
+    val imeVisible = WindowInsets.isImeVisible
     var selected by rememberSaveable { mutableIntStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
 
@@ -43,7 +48,8 @@ fun MainScreen() {
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            NavigationBar {
+            // hide the tab bar while the keyboard is open, so typing gets the room
+            if (!imeVisible) NavigationBar {
                 Destination.entries.forEachIndexed { index, destination ->
                     NavigationBarItem(
                         selected = selected == index,

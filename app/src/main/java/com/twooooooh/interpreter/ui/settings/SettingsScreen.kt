@@ -2,7 +2,13 @@ package com.twooooooh.interpreter.ui.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,10 +17,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -58,9 +66,14 @@ import com.twooooooh.interpreter.domain.KeymapImport
 import com.twooooooh.interpreter.domain.KeymapRules
 import com.twooooooh.interpreter.domain.KeymapState
 import com.twooooooh.interpreter.domain.Letters
+import com.twooooooh.interpreter.ui.AppTopBar
+import com.twooooooh.interpreter.ui.IconAction
 import com.twooooooh.interpreter.ui.KeyChip
-import com.twooooooh.interpreter.ui.LanguageChips
-import com.twooooooh.interpreter.ui.ScreenTitle
+import com.twooooooh.interpreter.ui.LanguageSwitcher
+import com.twooooooh.interpreter.ui.MenuItem
+import com.twooooooh.interpreter.ui.OverflowMenu
+import com.twooooooh.interpreter.ui.SegmentedControl
+import com.twooooooh.interpreter.ui.theme.Space
 import com.twooooooh.interpreter.ui.theme.KeyTextStyle
 import kotlinx.coroutines.launch
 
@@ -73,6 +86,7 @@ fun SettingsScreen(
     val language by viewModel.language.collectAsStateWithLifecycle()
     val keymap by viewModel.keymap.collectAsStateWithLifecycle()
     var confirmReset by remember { mutableStateOf(false) }
+    var showHelp by remember { mutableStateOf(false) }
     var showExportPicker by remember { mutableStateOf(false) }
     var exportSelection by remember { mutableStateOf<Set<CipherLanguage>>(emptySet()) }
     val scope = rememberCoroutineScope()
@@ -100,78 +114,52 @@ fun SettingsScreen(
 
     val letters = if (viewModel.showUpper) Letters.UPPER else Letters.LOWER
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
-    ) {
-        ScreenTitle("Key settings") {
-            Text(
-                text = if (keymap.isCustom(language)) "CUSTOM" else "DEFAULT",
-                style = MaterialTheme.typography.labelMedium,
-                color = if (keymap.isCustom(language)) MaterialTheme.colorScheme.tertiary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+    Column(modifier = modifier.fillMaxSize()) {
+        AppTopBar("Key settings") {
+            IconAction(Icons.Default.Info, "Help", onClick = { showHelp = true })
+            OverflowMenu(
+                listOf(
+                    MenuItem("Backup…") {
+                        exportSelection = CipherLanguage.entries.toSet()
+                        showExportPicker = true
+                    },
+                    MenuItem("Restore…") { importLauncher.launch(arrayOf("application/json", "text/json")) },
+                    MenuItem("Reset ${language.displayName}", enabled = keymap.isCustom(language)) { confirmReset = true },
+                ),
             )
         }
 
-        LanguageChips(selected = language, onSelect = viewModel::selectLanguage)
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Column(
+            modifier = Modifier.padding(horizontal = Space.l),
+            verticalArrangement = Arrangement.spacedBy(Space.s),
         ) {
-            FilterChip(
-                selected = !viewModel.showUpper,
-                onClick = { viewModel.showUpperCase(false) },
-                label = { Text("a – z") },
-            )
-            FilterChip(
-                selected = viewModel.showUpper,
-                onClick = { viewModel.showUpperCase(true) },
-                label = { Text("A – Z") },
-            )
-            Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = { confirmReset = true }, enabled = keymap.isCustom(language)) {
-                Text("Reset")
+            LanguageSwitcher(selected = language, onSelect = viewModel::selectLanguage)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SegmentedControl(
+                    options = listOf("a – z", "A – Z"),
+                    selectedIndex = if (viewModel.showUpper) 1 else 0,
+                    onSelect = { viewModel.showUpperCase(it == 1) },
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = if (keymap.isCustom(language)) "CUSTOM" else "DEFAULT",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (keymap.isCustom(language)) MaterialTheme.colorScheme.tertiary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = Space.m),
+                )
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedButton(
-                onClick = {
-                    exportSelection = CipherLanguage.entries.toSet()
-                    showExportPicker = true
-                },
-                modifier = Modifier.weight(1f),
-            ) { Text("Backup") }
-            OutlinedButton(
-                onClick = { importLauncher.launch(arrayOf("application/json", "text/json")) },
-                modifier = Modifier.weight(1f),
-            ) { Text("Restore") }
-        }
-
-        Text(
-            text = "Tap a letter to choose its keys. A letter can have several keys, and one key can be given to several letters. " +
-                "The first (green) key is used when encoding.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = 8.dp),
-        )
-
-        LazyColumn(
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(Space.l),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
+            verticalArrangement = Arrangement.spacedBy(Space.s),
         ) {
-            items(letters, key = { it }) { letter ->
-                LetterRow(
+            gridItems(letters, key = { it }) { letter ->
+                LetterCell(
                     letter = letter,
                     keys = keymap.keysFor(language, letter),
                     onClick = { viewModel.openEditor(letter) },
@@ -239,54 +227,63 @@ fun SettingsScreen(
             dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
         )
     }
+
+    if (showHelp) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text("How keys work") },
+            text = {
+                Text(
+                    "Tap a letter to choose its keys.\n\n" +
+                        "• A letter can have several keys; its first (green) key is used when encoding.\n" +
+                        "• One key can be given to several letters. Decoding then shows the first meaning and " +
+                        "lists the others faded.\n" +
+                        "• Backup / Restore (⋮ menu) save your maps as a .json file.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("Got it") } },
+        )
+    }
 }
 
 @Composable
-private fun LetterRow(letter: Char, keys: List<String>, onClick: () -> Unit) {
+private fun LetterCell(letter: Char, keys: List<String>, onClick: () -> Unit) {
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
                 .clickable(onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .heightIn(min = 52.dp)
+                .padding(horizontal = Space.m, vertical = Space.s),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
-            Box(
-                modifier = Modifier.size(40.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = letter.toString(),
-                    style = KeyTextStyle.copy(fontSize = 22.sp),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
+            Text(
+                text = letter.toString(),
+                style = KeyTextStyle.copy(fontSize = 20.sp),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.width(22.dp),
+            )
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (keys.isEmpty()) {
                     Text(
-                        text = "No key",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "no key",
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 keys.forEachIndexed { index, key -> KeyChip(text = key, primary = index == 0) }
             }
-            Icon(
-                imageVector = Icons.Default.Edit,
-                contentDescription = "Edit keys of $letter",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
         }
     }
 }

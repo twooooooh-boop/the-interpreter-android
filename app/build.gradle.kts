@@ -25,7 +25,7 @@ android {
         targetSdk = 35
         // CI passes -PappVersionCode=<run number> so every build can update the previous one.
         versionCode = (findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 1
-        versionName = "2.6.0"
+        versionName = "2.7.0"
     }
 
     signingConfigs {
@@ -77,6 +77,7 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.core)
+    implementation(libs.androidx.compose.material.icons.extended)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

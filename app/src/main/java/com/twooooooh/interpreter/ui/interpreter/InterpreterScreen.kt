@@ -7,12 +7,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -28,15 +27,21 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.SpaceBar
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,8 +51,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -65,21 +72,27 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.twooooooh.interpreter.data.LayoutMode
 import com.twooooooh.interpreter.domain.CipherLanguage
 import com.twooooooh.interpreter.domain.CipherTables
 import com.twooooooh.interpreter.domain.Interpreter
 import com.twooooooh.interpreter.domain.KeymapState
 import com.twooooooh.interpreter.domain.Letters
 import com.twooooooh.interpreter.domain.Mode
-import com.twooooooh.interpreter.ui.LanguageChips
-import com.twooooooh.interpreter.ui.ScreenTitle
+import com.twooooooh.interpreter.ui.AppTopBar
+import com.twooooooh.interpreter.ui.IconAction
+import com.twooooooh.interpreter.ui.LanguageSwitcher
+import com.twooooooh.interpreter.ui.MenuItem
+import com.twooooooh.interpreter.ui.OverflowMenu
+import com.twooooooh.interpreter.ui.PaneCard
+import com.twooooooh.interpreter.ui.Pill
 import com.twooooooh.interpreter.ui.theme.CipherTextStyle
 import com.twooooooh.interpreter.ui.theme.KeyTextStyle
+import com.twooooooh.interpreter.ui.theme.Space
 import kotlinx.coroutines.launch
 
 // Which output is shown: a key index (0, 1, 2 …) or one of these special views.
@@ -90,7 +103,7 @@ private const val VIEW_MIXED = -1
 
 private data class ViewChip(val view: Int, val label: String)
 
-/** One output of a "Key n" chip; [number] is the key number shown to the user (Key 1 = 1). */
+/** One output of a "Key n" pill; [number] is the key number shown to the user (Key 1 = 1). */
 private class KeyOutput(val number: Int, val text: String)
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -103,14 +116,14 @@ fun InterpreterScreen(
     val language by viewModel.language.collectAsStateWithLifecycle()
     val mode by viewModel.mode.collectAsStateWithLifecycle()
     val keymap by viewModel.keymap.collectAsStateWithLifecycle()
-    val split by viewModel.splitLayout.collectAsStateWithLifecycle()
+    val layoutMode by viewModel.layoutMode.collectAsStateWithLifecycle()
     val interpret = mode == Mode.INTERPRET
     val imeVisible = WindowInsets.isImeVisible
 
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+    var inputFocused by remember { mutableStateOf(false) }
     val input = field.text
     val tables = remember(keymap, language) { keymap.tables(language) }
-    val textStyle = if (split) CipherTextStyle.copy(fontSize = 16.sp, lineHeight = 24.sp) else CipherTextStyle
 
     // One output per key number (Key 1, Key 2 …) in BOTH modes:
     //  Reverse:   the text encoded with every letter's n-th key.
@@ -134,7 +147,7 @@ fun InterpreterScreen(
         buildList<ViewChip> {
             if (interpret && ambiguous) add(ViewChip(VIEW_WORDS, "Words"))
             if (showMixed || keyOutputs.size > 1) {
-                keyOutputs.forEachIndexed { i, out -> add(ViewChip(i, "Key ${out.number}")) }
+                keyOutputs.forEachIndexed { i, out -> add(ViewChip(i, "${out.number}")) }
                 if (showMixed) add(ViewChip(VIEW_MIXED, "Mixed"))
                 if (keyOutputs.size > 1) add(ViewChip(VIEW_ALL, "All"))
             }
@@ -166,16 +179,12 @@ fun InterpreterScreen(
 
     val shownNumber = keyOutputs.getOrNull(view)?.number ?: 1
     val outputLabel = when {
-        view == VIEW_WORDS -> "OUTPUT  ·  WORDS"
-        view == VIEW_NORMAL -> "OUTPUT  ·  NORMAL TEXT"
-        view == VIEW_ALL -> "OUTPUT  ·  ALL ${cards.size}"
-        view == VIEW_MIXED -> "OUTPUT  ·  MIXED KEYS"
-        interpret -> "OUTPUT  ·  KEY $shownNumber READING"
-        else -> "OUTPUT  ·  ENCODED"
-    }
-    val outputDetail = buildString {
-        append(output.length).append(" chars")
-        if (!interpret && keyOutputs.size > 1 && view >= 0) append("  ·  key $shownNumber of ${keyOutputs.last().number}")
+        view == VIEW_WORDS -> "WORDS"
+        view == VIEW_NORMAL -> "NORMAL TEXT"
+        view == VIEW_ALL -> "ALL ${cards.size} OUTPUTS"
+        view == VIEW_MIXED -> "MIXED KEYS"
+        interpret -> "KEY $shownNumber READING"
+        else -> "ENCODED"
     }
 
     val clipboard = LocalClipboardManager.current
@@ -227,156 +236,162 @@ fun InterpreterScreen(
         }
     }
 
-    // ---- the two panes (used by both layouts) ------------------------------------------------
-    val inputPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, fill ->
-        InputPanel(
-            interpret = interpret,
-            value = field,
-            onValueChange = { field = it },
-            tables = tables,
-            language = language,
-            keymap = keymap,
-            textStyle = textStyle,
-            fill = fill,
-            showPalette = !split && interpret,
-            onPaste = { clipboard.getText()?.text?.let { insertText(it) } },
-            onClear = { clearWithUndo() },
-            onInsert = { insertText(it) },
-            onBackspace = { backspace() },
-            modifier = paneModifier,
-        )
-    }
-    val outputPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, fill ->
-        OutputPanel(
-            label = outputLabel,
-            detail = outputDetail,
-            chips = chips,
-            view = view,
-            onSelectView = { selection = it },
-            output = output,
-            wordLayout = wordLayout,
-            cards = cards,
-            textStyle = textStyle,
-            fill = fill,
-            canUseAsInput = output.isNotEmpty() && view != VIEW_ALL,
-            onCopy = { text, message ->
-                clipboard.setText(AnnotatedString(text))
-                scope.launch { snackbar.showSnackbar(message) }
-            },
-            onReroll = { mixSeed += 1 },
-            onUseAsInput = {
-                val text = output
-                // decoded text goes back in as Reverse input; encoded output goes in as Interpret input
-                viewModel.setMode(if (interpret) Mode.REVERSE else Mode.INTERPRET)
-                field = TextFieldValue(text, TextRange(text.length))
-            },
-            modifier = paneModifier,
-        )
-    }
-    val layoutToggle: @Composable () -> Unit = {
-        TextButton(onClick = { viewModel.setSplitLayout(!split) }) { Text(if (split) "Stacked" else "Side by side") }
-    }
-    val saveButton: @Composable () -> Unit = {
-        Button(
-            onClick = { scope.launch { saveNow { folderLauncher.launch(null) } } },
-            enabled = input.isNotBlank(),
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("Save session") }
+    fun copy(text: String, message: String) {
+        clipboard.setText(AnnotatedString(text))
+        scope.launch { snackbar.showSnackbar(message) }
     }
 
-    if (split) {
-        // Input on the left, output on the right: the panes fill the screen, each scrolls inside.
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ScreenTitle("Interpreter", trailing = layoutToggle)
+    fun useOutputAsInput() {
+        val text = output
+        // decoded text goes back in as Reverse input; encoded output goes in as Interpret input
+        viewModel.setMode(if (interpret) Mode.REVERSE else Mode.INTERPRET)
+        field = TextFieldValue(text, TextRange(text.length))
+    }
 
-            if (!imeVisible) {
-                LanguageChips(selected = language, onSelect = viewModel::setLanguage)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = interpret,
-                        onClick = { viewModel.setMode(Mode.INTERPRET) },
-                        label = { Text("Interpret  ·  encoded → normal") },
-                    )
-                    FilterChip(
-                        selected = !interpret,
-                        onClick = { viewModel.setMode(Mode.REVERSE) },
-                        label = { Text("Reverse") },
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                inputPane(Modifier.weight(1f).fillMaxHeight(), true)
-                outputPane(Modifier.weight(1f).fillMaxHeight(), true)
-            }
-
-            if (interpret) {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    KeyPalette(
-                        language = language,
-                        keymap = keymap,
-                        onInsert = { insertText(it) },
-                        onBackspace = { backspace() },
-                    )
-                }
-            }
-
-            if (!imeVisible) {
-                saveButton()
-                Spacer(Modifier.height(4.dp))
-            }
+    // ---- layout ------------------------------------------------------------------------------
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val split = when (layoutMode) {
+            LayoutMode.AUTO -> maxWidth >= 600.dp
+            LayoutMode.SIDE_BY_SIDE -> true
+            LayoutMode.STACKED -> false
         }
-    } else {
-        // Stacked: the whole screen scrolls, so the keyboard never squeezes the panels.
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            ScreenTitle("Interpreter", trailing = layoutToggle)
+        val textStyle = if (split) CipherTextStyle.copy(fontSize = 16.sp, lineHeight = 24.sp) else CipherTextStyle
 
-            LanguageChips(selected = language, onSelect = viewModel::setLanguage)
+        val inputPane: @Composable (Modifier) -> Unit = { paneModifier ->
+            InputPane(
+                interpret = interpret,
+                value = field,
+                onValueChange = { field = it },
+                onFocusChange = { inputFocused = it },
+                tables = tables,
+                textStyle = textStyle,
+                onPaste = { clipboard.getText()?.text?.let { insertText(it) } },
+                onClear = { clearWithUndo() },
+                modifier = paneModifier,
+            )
+        }
+        val outputPane: @Composable (Modifier) -> Unit = { paneModifier ->
+            OutputPane(
+                label = outputLabel,
+                chips = chips,
+                view = view,
+                onSelectView = { selection = it },
+                output = output,
+                wordLayout = wordLayout,
+                cards = cards,
+                textStyle = textStyle,
+                onCopy = { text, message -> copy(text, message) },
+                onReroll = { mixSeed += 1 },
+                onUseAsInput = { useOutputAsInput() },
+                modifier = paneModifier,
+            )
+        }
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = interpret,
-                        onClick = { viewModel.setMode(Mode.INTERPRET) },
-                        label = { Text("Interpret") },
-                    )
-                    FilterChip(
-                        selected = !interpret,
-                        onClick = { viewModel.setMode(Mode.REVERSE) },
-                        label = { Text("Reverse") },
-                    )
-                }
-                Text(
-                    text = if (interpret) "Encoded  →  normal text" else "Normal text  →  encoded",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Column(Modifier.fillMaxSize()) {
+            AppTopBar("Interpreter") {
+                IconAction(
+                    icon = Icons.Default.Save,
+                    description = "Save session",
+                    onClick = { scope.launch { saveNow { folderLauncher.launch(null) } } },
+                    enabled = input.isNotBlank(),
+                )
+                OverflowMenu(
+                    listOf(
+                        MenuItem("Layout: automatic", layoutMode == LayoutMode.AUTO) { viewModel.setLayoutMode(LayoutMode.AUTO) },
+                        MenuItem("Layout: side by side", layoutMode == LayoutMode.SIDE_BY_SIDE) { viewModel.setLayoutMode(LayoutMode.SIDE_BY_SIDE) },
+                        MenuItem("Layout: stacked", layoutMode == LayoutMode.STACKED) { viewModel.setLayoutMode(LayoutMode.STACKED) },
+                    ),
                 )
             }
 
-            inputPane(Modifier.fillMaxWidth(), false)
-            outputPane(Modifier.fillMaxWidth(), false)
-            saveButton()
-            Spacer(Modifier.height(8.dp))
+            LanguageSwitcher(
+                selected = language,
+                onSelect = viewModel::setLanguage,
+                modifier = Modifier.padding(horizontal = Space.l),
+            )
+
+            if (split) {
+                DirectionBar(
+                    interpret = interpret,
+                    onToggle = { viewModel.setMode(if (interpret) Mode.REVERSE else Mode.INTERPRET) },
+                    modifier = Modifier.padding(vertical = Space.s),
+                )
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = Space.l),
+                    horizontalArrangement = Arrangement.spacedBy(Space.m),
+                ) {
+                    inputPane(Modifier.weight(1f).fillMaxHeight())
+                    outputPane(Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = Space.l),
+                ) {
+                    Spacer(Modifier.height(Space.m))
+                    // while typing the input gets more room
+                    inputPane(Modifier.weight(if (imeVisible) 1.6f else 1f).fillMaxWidth())
+                    DirectionBar(
+                        interpret = interpret,
+                        onToggle = { viewModel.setMode(if (interpret) Mode.REVERSE else Mode.INTERPRET) },
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(vertical = Space.s),
+                    )
+                    outputPane(Modifier.weight(1f).fillMaxWidth())
+                }
+            }
+
+            Spacer(Modifier.height(Space.s))
+
+            // The key bar only shows while you are typing an encoded text.
+            if (interpret && (inputFocused || imeVisible)) {
+                KeyStrip(
+                    language = language,
+                    keymap = keymap,
+                    onInsert = { insertText(it) },
+                    onBackspace = { backspace() },
+                )
+            }
+        }
+    }
+}
+
+// ================================================================================================
+// Direction toggle
+// ================================================================================================
+
+/** One tap flips between Interpret (encoded → normal) and Reverse (normal → encoded). */
+@Composable
+private fun DirectionBar(interpret: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.clip(MaterialTheme.shapes.extraLarge).clickable(onClick = onToggle),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = Space.l, vertical = Space.s),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
+            ) {
+                Text(
+                    text = if (interpret) "Encoded  →  Normal" else "Normal  →  Encoded",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Icon(
+                    imageVector = Icons.Default.SwapVert,
+                    contentDescription = "Switch direction",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.height(18.dp),
+                )
+            }
         }
     }
 }
@@ -386,20 +401,15 @@ fun InterpreterScreen(
 // ================================================================================================
 
 @Composable
-private fun InputPanel(
+private fun InputPane(
     interpret: Boolean,
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
+    onFocusChange: (Boolean) -> Unit,
     tables: CipherTables,
-    language: CipherLanguage,
-    keymap: KeymapState,
     textStyle: TextStyle,
-    fill: Boolean,
-    showPalette: Boolean,
     onPaste: () -> Unit,
     onClear: () -> Unit,
-    onInsert: (String) -> Unit,
-    onBackspace: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -416,78 +426,66 @@ private fun InputPanel(
     }
     val unknownCount = remember(tokens) { tokens.count { it.kind == Interpreter.TokenKind.UNKNOWN } }
 
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceVariant,
+    PaneCard(
+        label = if (interpret) "ENCODED" else "NORMAL TEXT",
         modifier = modifier,
-    ) {
-        Column {
-            PanelHeader(
-                label = if (interpret) "INPUT  ·  ENCODED" else "INPUT  ·  NORMAL TEXT",
-                detail = buildString {
+        toolbar = {
+            IconAction(Icons.Default.ContentPaste, "Paste", onClick = onPaste)
+            IconAction(Icons.Default.Clear, "Clear input", onClick = onClear, enabled = value.text.isNotEmpty())
+        },
+        footer = {
+            Text(
+                text = buildString {
                     append(value.text.length).append(" chars")
                     if (unknownCount > 0) append("  ·  ").append(unknownCount).append(" unknown")
                 },
-                detailIsWarning = unknownCount > 0,
-            ) {
-                TextButton(onClick = onPaste, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("Paste") }
-                TextButton(
-                    onClick = onClear,
-                    enabled = value.text.isNotEmpty(),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                ) { Text("Clear") }
-            }
-
-            // The whole area is tappable, not just the text.
-            Box(
-                modifier = (if (fill) Modifier.weight(1f) else Modifier.heightIn(min = 120.dp, max = 260.dp))
+                style = MaterialTheme.typography.labelSmall,
+                color = if (unknownCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = Space.l, vertical = Space.s),
+            )
+        },
+    ) {
+        // The whole area is tappable, not just the text.
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) {
+                    focusRequester.requestFocus()
+                    keyboard?.show()
+                }
+                .padding(horizontal = Space.l),
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                ),
+                visualTransformation = transformation,
+                modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) {
-                        focusRequester.requestFocus()
-                        keyboard?.show()
-                    }
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-            ) {
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.None,
-                        autoCorrectEnabled = false,
-                    ),
-                    visualTransformation = transformation,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester),
-                    decorationBox = { inner ->
-                        Box(Modifier.fillMaxWidth()) {
-                            if (value.text.isEmpty()) {
-                                Text(
-                                    text = if (interpret) "Type with the keys below, or paste encoded text…" else "Type normal text…",
-                                    style = textStyle,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            inner()
+                    .focusRequester(focusRequester)
+                    .onFocusChanged { onFocusChange(it.isFocused) },
+                decorationBox = { inner ->
+                    Box(Modifier.fillMaxWidth()) {
+                        if (value.text.isEmpty()) {
+                            Text(
+                                text = if (interpret) "Paste encoded text, or tap here and use the key bar…" else "Type normal text…",
+                                style = textStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            )
                         }
-                    },
-                )
-            }
-
-            if (showPalette) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                KeyPalette(
-                    language = language,
-                    keymap = keymap,
-                    onInsert = onInsert,
-                    onBackspace = onBackspace,
-                )
-            }
+                        inner()
+                    }
+                },
+            )
         }
     }
 }
@@ -519,61 +517,43 @@ private class HighlightTransformation(
     }
 }
 
-/** Tap-to-type bar with every key of the current map (so no symbol keyboard is needed). */
+/** One row above the keyboard with every key of the current map (so no symbol keyboard is needed). */
 @Composable
-private fun KeyPalette(
+private fun KeyStrip(
     language: CipherLanguage,
     keymap: KeymapState,
     onInsert: (String) -> Unit,
     onBackspace: () -> Unit,
 ) {
     var upper by rememberSaveable { mutableStateOf(false) }
-    var expanded by rememberSaveable { mutableStateOf(true) }
     val haptic = LocalHapticFeedback.current
 
-    Column(Modifier.padding(bottom = 8.dp)) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 4.dp),
+                .padding(start = Space.m, end = Space.xs, top = Space.s, bottom = Space.s),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
-            Text(
-                text = "KEYS",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            FilterChip(selected = !upper, onClick = { upper = false }, label = { Text("a – z") })
-            FilterChip(selected = upper, onClick = { upper = true }, label = { Text("A – Z") })
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide" else "Show") }
-        }
-        if (expanded) {
+            Pill(label = if (upper) "A–Z" else "a–z", selected = true, onClick = { upper = !upper })
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for (letter in if (upper) Letters.UPPER else Letters.LOWER) {
-                        for (key in keymap.keysFor(language, letter)) {
-                            KeyButton(key = key, letter = letter) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onInsert(key)
-                            }
+                for (letter in if (upper) Letters.UPPER else Letters.LOWER) {
+                    for (key in keymap.keysFor(language, letter)) {
+                        KeyButton(key = key, letter = letter) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onInsert(key)
                         }
                     }
                 }
-                TextButton(onClick = { onInsert(" ") }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Space") }
-                TextButton(onClick = onBackspace, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Del") }
             }
+            IconAction(Icons.Default.SpaceBar, "Space", onClick = { onInsert(" ") })
+            IconAction(Icons.AutoMirrored.Filled.Backspace, "Delete", onClick = onBackspace)
         }
     }
 }
@@ -583,12 +563,12 @@ private fun KeyButton(key: String, letter: Char, onClick: () -> Unit) {
     Surface(
         shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        modifier = Modifier.widthIn(min = 40.dp),
+        modifier = Modifier.widthIn(min = 36.dp),
     ) {
         Column(
             modifier = Modifier
                 .clickable(onClick = onClick)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = Space.s, vertical = Space.xs),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(text = key, style = KeyTextStyle, color = MaterialTheme.colorScheme.onSurface)
@@ -606,9 +586,8 @@ private fun KeyButton(key: String, letter: Char, onClick: () -> Unit) {
 // ================================================================================================
 
 @Composable
-private fun OutputPanel(
+private fun OutputPane(
     label: String,
-    detail: String,
     chips: List<ViewChip>,
     view: Int,
     onSelectView: (Int) -> Unit,
@@ -616,89 +595,103 @@ private fun OutputPanel(
     wordLayout: Interpreter.WordLayout?,
     cards: List<Pair<String, String>>,
     textStyle: TextStyle,
-    fill: Boolean,
-    canUseAsInput: Boolean,
     onCopy: (text: String, message: String) -> Unit,
     onReroll: () -> Unit,
     onUseAsInput: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceVariant,
+    PaneCard(
+        label = label,
         modifier = modifier,
+        toolbar = {
+            if (view == VIEW_MIXED) IconAction(Icons.Default.Refresh, "Reroll", onClick = onReroll)
+            IconAction(
+                Icons.Default.SwapVert,
+                "Use as input",
+                onClick = onUseAsInput,
+                enabled = output.isNotEmpty() && view != VIEW_ALL,
+            )
+            IconAction(
+                Icons.Default.ContentCopy,
+                "Copy",
+                onClick = {
+                    if (view == VIEW_ALL) onCopy(output, "Copied all ${cards.size} outputs") else onCopy(output, "Copied")
+                },
+                enabled = output.isNotEmpty(),
+            )
+        },
+        footer = {
+            Text(
+                text = "${output.length} chars",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = Space.l, vertical = Space.s),
+            )
+        },
     ) {
-        Column(Modifier.padding(bottom = 8.dp)) {
-            PanelHeader(label = label, detail = detail) {
-                if (view == VIEW_MIXED) {
-                    TextButton(onClick = onReroll, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("Reroll") }
-                }
-                TextButton(
-                    onClick = onUseAsInput,
-                    enabled = canUseAsInput,
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                ) { Text("Use as input") }
-                TextButton(
-                    onClick = {
-                        if (view == VIEW_ALL) onCopy(output, "Copied all ${cards.size} outputs") else onCopy(output, "Copied")
-                    },
-                    enabled = output.isNotEmpty(),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                ) { Text(if (view == VIEW_ALL) "Copy all" else "Copy") }
-            }
+        if (chips.isNotEmpty()) OutputSelector(chips = chips, view = view, onSelect = onSelectView)
 
-            if (chips.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    for (chip in chips) {
-                        FilterChip(
-                            selected = view == chip.view,
-                            onClick = { onSelectView(chip.view) },
-                            label = { Text(chip.label) },
+        val areaModifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Space.l)
+
+        when {
+            view == VIEW_WORDS && wordLayout != null -> {
+                InterlinearView(layout = wordLayout, textStyle = textStyle, modifier = areaModifier)
+            }
+            view == VIEW_ALL -> {
+                Column(modifier = areaModifier, verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                    for ((title, text) in cards) {
+                        OutputCard(
+                            title = title,
+                            text = text,
+                            textStyle = textStyle,
+                            onCopy = { onCopy(text, "Copied ${title.lowercase()}") },
                         )
                     }
                 }
             }
-
-            val areaModifier = (if (fill) Modifier.weight(1f) else Modifier.heightIn(min = 120.dp, max = 360.dp))
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp)
-
-            when {
-                view == VIEW_WORDS && wordLayout != null -> {
-                    InterlinearView(layout = wordLayout, textStyle = textStyle, modifier = areaModifier)
-                }
-                view == VIEW_ALL -> {
-                    Column(modifier = areaModifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        for ((title, text) in cards) {
-                            OutputCard(
-                                title = title,
-                                text = text,
-                                textStyle = textStyle,
-                                onCopy = { onCopy(text, "Copied ${title.lowercase()}") },
-                            )
-                        }
-                    }
-                }
-                else -> {
-                    Box(modifier = areaModifier) {
-                        SelectionContainer {
-                            Text(
-                                text = output,
-                                style = textStyle,
-                                color = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
+            else -> {
+                Box(modifier = areaModifier) {
+                    SelectionContainer {
+                        Text(
+                            text = output,
+                            style = textStyle,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }
+        }
+    }
+}
+
+/** Words · KEY 1 2 3 · Mixed · All, as one slim row of pills. */
+@Composable
+private fun OutputSelector(chips: List<ViewChip>, view: Int, onSelect: (Int) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(start = Space.l, end = Space.l, bottom = Space.s),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        var keyCaptionShown = false
+        for (chip in chips) {
+            if (chip.view >= 0 && !keyCaptionShown) {
+                keyCaptionShown = true
+                Text(
+                    text = "KEY",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = Space.xs),
+                )
+            }
+            Pill(label = chip.label, selected = view == chip.view, onClick = { onSelect(chip.view) })
         }
     }
 }
@@ -734,7 +727,7 @@ private fun InterlinearView(
         }
         if (layout.truncated) {
             Text(
-                text = "Only the first words are shown here. Use Normal for the whole text.",
+                text = "Only the first words are shown here. Use a Key pill for the whole text.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -788,7 +781,7 @@ private fun OutputCard(title: String, text: String, textStyle: TextStyle, onCopy
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 10.dp)) {
+        Column(Modifier.padding(start = Space.m, end = Space.xs, top = Space.xs, bottom = Space.m)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -799,51 +792,16 @@ private fun OutputCard(title: String, text: String, textStyle: TextStyle, onCopy
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TextButton(onClick = onCopy) { Text("Copy") }
+                IconAction(Icons.Default.ContentCopy, "Copy $title", onClick = onCopy)
             }
             SelectionContainer {
                 Text(
                     text = text,
                     style = textStyle,
                     color = MaterialTheme.colorScheme.tertiary,
-                    modifier = Modifier.padding(end = 8.dp),
+                    modifier = Modifier.padding(end = Space.s),
                 )
             }
         }
-    }
-}
-
-/** Label and counter on top, the actions underneath (they scroll sideways in a narrow pane). */
-@Composable
-private fun PanelHeader(
-    label: String,
-    detail: String,
-    detailIsWarning: Boolean = false,
-    actions: @Composable RowScope.() -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 12.dp, end = 4.dp, top = 8.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = detail,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (detailIsWarning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-            content = actions,
-        )
     }
 }

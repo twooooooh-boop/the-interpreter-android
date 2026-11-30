@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import com.twooooooh.interpreter.InterpreterApp
+import com.twooooooh.interpreter.data.LayoutMode
 import com.twooooooh.interpreter.data.SavesRepository
 import com.twooooooh.interpreter.domain.CipherLanguage
 import com.twooooooh.interpreter.domain.Interpreter
@@ -26,11 +27,11 @@ class InterpreterViewModel(application: Application) : AndroidViewModel(applicat
     val language: StateFlow<CipherLanguage> = app.preferences.language
     val mode: StateFlow<Mode> = app.preferences.mode
     val keymap = app.keymaps.state
-    val splitLayout: StateFlow<Boolean> = app.preferences.splitLayout
+    val layoutMode: StateFlow<LayoutMode> = app.preferences.layoutMode
 
     fun setLanguage(value: CipherLanguage) = app.preferences.setLanguage(value)
     fun setMode(value: Mode) = app.preferences.setMode(value)
-    fun setSplitLayout(value: Boolean) = app.preferences.setSplitLayout(value)
+    fun setLayoutMode(value: LayoutMode) = app.preferences.setLayoutMode(value)
 
     fun setSaveFolder(uri: Uri) = app.saves.setFolder(uri)
 

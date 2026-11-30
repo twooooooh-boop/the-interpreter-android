@@ -63,13 +63,18 @@ repeat an earlier one is skipped. **Mixed** picks a random meaning for every amb
 Key 1 is always the plain encoding. **Use as input** sends an output back in as the next input.
 **Save session** writes `output(LANG).txt` / `output(NORMAL).txt` plus `output(LANG)-keyN.txt` for the extra styles.
 
-## Layout and input
-Input and output sit **side by side** (switch to *Stacked* with the button next to the title; the choice is remembered).
-Cursor-aware paste / key insert / delete · tap-to-type **key bar** with every key of the current map (Interpret mode) ·
-recognised keys are tinted, unreadable symbols underlined in red with a counter · **Clear** can be undone · character counters.
+## Look and feel
+One slim top bar per screen with icon actions (save, ⋮ menu), one segmented language switch, one tap-to-flip direction bar
+(**Encoded → Normal** / **Normal → Encoded**) and flat bordered panes. **Layout** (⋮ menu): *automatic* = stacked on phones,
+side by side on wide screens / landscape · *side by side* · *stacked*. The key bar appears above the keyboard only while you type
+an encoded text, and the tab bar hides while the keyboard is open. Settings shows the letters as a compact two-column grid;
+Backup / Restore / Reset are in its ⋮ menu. Spacing uses one scale (4 / 8 / 12 / 16 / 24 dp) from `ui/theme/Dimens.kt`;
+shared parts (top bar, icon buttons, segmented control, pills, pane cards) live in `ui/Components.kt`.
+Input: cursor-aware paste / key insert / delete · recognised keys tinted, unreadable symbols underlined red with a counter ·
+**Clear** can be undone.
 
 ## Backup / Restore
-Settings ▸ **Backup** lets you tick which maps (Demon / Ridmik / Blocky) go into a `.json` file;
+Settings ▸ ⋮ ▸ **Backup** lets you tick which maps (Demon / Ridmik / Blocky) go into a `.json` file;
 **Restore** accepts `.json` files only, shows which maps the file contains and applies only the ones you tick
 (they replace that language's current keys). Format: `{"format":"the-interpreter-keymaps","version":1,"maps":{"demon":{"a":["Δ"],…}}}`
 — first key of a letter = primary.

@@ -7,6 +7,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** AUTO: side by side on wide screens, stacked on phones in portrait. */
+enum class LayoutMode {
+    AUTO,
+    SIDE_BY_SIDE,
+    STACKED;
+
+    companion object {
+        fun fromName(name: String?): LayoutMode = entries.firstOrNull { it.name == name } ?: AUTO
+    }
+}
+
 /** Remembers the selected language and mode between launches. */
 class PreferencesRepository(context: Context) {
     private val prefs = context.getSharedPreferences("interpreter_prefs", Context.MODE_PRIVATE)
@@ -26,13 +37,12 @@ class PreferencesRepository(context: Context) {
         prefs.edit().putString(KEY_SAVE_FOLDER, value).apply()
     }
 
-    /** true = input and output side by side, false = stacked. */
-    private val _splitLayout = MutableStateFlow(prefs.getBoolean(KEY_SPLIT, true))
-    val splitLayout: StateFlow<Boolean> = _splitLayout.asStateFlow()
+    private val _layoutMode = MutableStateFlow(LayoutMode.fromName(prefs.getString(KEY_LAYOUT, null)))
+    val layoutMode: StateFlow<LayoutMode> = _layoutMode.asStateFlow()
 
-    fun setSplitLayout(value: Boolean) {
-        _splitLayout.value = value
-        prefs.edit().putBoolean(KEY_SPLIT, value).apply()
+    fun setLayoutMode(value: LayoutMode) {
+        _layoutMode.value = value
+        prefs.edit().putString(KEY_LAYOUT, value.name).apply()
     }
 
     fun setLanguage(value: CipherLanguage) {
@@ -48,7 +58,7 @@ class PreferencesRepository(context: Context) {
     private companion object {
         const val KEY_LANGUAGE = "language"
         const val KEY_MODE = "mode"
-        const val KEY_SPLIT = "split_layout"
+        const val KEY_LAYOUT = "layout_mode"
         const val KEY_SAVE_FOLDER = "save_folder"
     }
 }
