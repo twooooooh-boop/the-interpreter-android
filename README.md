@@ -53,21 +53,21 @@ A key can be given to more than one letter (for example `ɣ` for **G** and **t**
 meaning is shown and the others are listed under it, faded — letter by letter, inside the word
 (three rows are visible, more scroll). The first meaning is the letter that has the key as its **first** key;
 on a tie the capital letter comes first, then a–z.
-Interpret chips (all show decoded normal text): **Words** (the faded meanings) · **Key 1, Key 2, …** · **Mixed** · **All**.
+Interpret chips (all show decoded normal text): **Words** (the faded meanings) · **Key 1, Key 2, …** · **All**.
 **Key n** reads the text as if it was written with every letter's *n*-th key. Example: `Л` is V's first key and Y's third key —
 Key 1 reads it as **V**, Key 3 reads it as **Y**. A symbol that is not an *n*-th key keeps its normal meaning, and a Key that would
-repeat an earlier one is skipped. **Mixed** picks a random meaning for every ambiguous symbol.
+repeat an earlier one is skipped.
 
 ## Reverse mode: one output per key
-**Key 1, Key 2, …** — Key *n* uses every letter's *n*-th key (its primary key if it has fewer), plus **Mixed** (random key per letter, **Reroll**) and **All**.
+**Key 1, Key 2, …** — Key *n* uses every letter's *n*-th key (its primary key if it has fewer), plus **All**.
 Key 1 is always the plain encoding. **Use as input** sends an output back in as the next input.
 **Save session** writes `output(LANG).txt` / `output(NORMAL).txt` plus `output(LANG)-keyN.txt` for the extra styles.
 
 ## Look and feel
 One slim top bar per screen with icon actions (save, ⋮ menu), one segmented language switch, one tap-to-flip direction bar
 (**Encoded → Normal** / **Normal → Encoded**) and flat bordered panes. **Layout** (⋮ menu): *automatic* = stacked on phones,
-side by side on wide screens / landscape · *side by side* · *stacked*. The key bar (one row with every key; **hold a key** to see which letters it stands for) appears above the keyboard only while you type
-an encoded text, and the tab bar, language switch and direction bar hide while the keyboard is open, so the boxes keep their room. Settings shows the letters as a compact two-column grid;
+side by side on wide screens / landscape · *side by side* · *stacked*. The key bar (one row with every key; **hold a key** to see which letters it stands for) floats over the bottom edge, just above the keyboard, only while you type
+an encoded text (it never takes height from the boxes; collapse it to a small KEYS tab). **Drag the grip in the bottom-right corner of a box up / down to resize it**, and the tab bar, language switch and direction bar hide while the keyboard is open, so the boxes keep their room. Settings shows the letters as a compact two-column grid;
 Backup / Restore / Reset are in its ⋮ menu. Spacing uses one scale (4 / 8 / 12 / 16 / 24 dp) from `ui/theme/Dimens.kt`;
 shared parts (top bar, icon buttons, segmented control, pills, pane cards) live in `ui/Components.kt`.
 Input: cursor-aware paste / key insert / delete · recognised keys tinted, unreadable symbols underlined red with a counter ·

@@ -29,6 +29,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Clear
@@ -103,7 +107,6 @@ import kotlinx.coroutines.launch
 private const val VIEW_WORDS = -4    // Interpret: word by word, other meanings of a key faded under the letter
 private const val VIEW_NORMAL = -3   // Interpret: plain decoded text
 private const val VIEW_ALL = -2
-private const val VIEW_MIXED = -1
 
 private data class ViewChip(val view: Int, val label: String)
 
@@ -142,17 +145,14 @@ fun InterpreterScreen(
     val normalText = remember(input, mode, tables) { if (interpret) Interpreter.decode(input, tables) else "" }
     // Interpret: does any symbol of the input stand for more than one letter?
     val ambiguous = remember(input, mode, tables) { interpret && Interpreter.hasAmbiguity(input, tables) }
-    val showMixed = if (interpret) ambiguous else keyOutputs.size > 1
 
     var selection by rememberSaveable(mode) { mutableStateOf(if (interpret) VIEW_WORDS else 0) }
-    var mixSeed by rememberSaveable { mutableStateOf(1L) }
 
     val chips = remember(ambiguous, interpret, keyOutputs) {
         buildList<ViewChip> {
             if (interpret && ambiguous) add(ViewChip(VIEW_WORDS, "Words"))
-            if (showMixed || keyOutputs.size > 1) {
+            if (ambiguous || keyOutputs.size > 1) {
                 keyOutputs.forEachIndexed { i, out -> add(ViewChip(i, "${out.number}")) }
-                if (showMixed) add(ViewChip(VIEW_MIXED, "Mixed"))
                 if (keyOutputs.size > 1) add(ViewChip(VIEW_ALL, "All"))
             }
         }
@@ -166,24 +166,15 @@ fun InterpreterScreen(
     val wordLayout = remember(input, tables, view, interpret) {
         if (interpret && view == VIEW_WORDS) Interpreter.readWords(input, tables) else null
     }
-    val mixed = remember(input, tables, mixSeed, showMixed, interpret) {
-        when {
-            !showMixed -> ""
-            interpret -> Interpreter.decodeMixed(input, tables, mixSeed)
-            else -> Interpreter.encodeMixed(input, tables, mixSeed)
-        }
-    }
     val cards = remember(keyOutputs) { keyOutputs.map { "KEY ${it.number}" to it.text } }
     val output = when (view) {
         VIEW_WORDS, VIEW_NORMAL -> normalText
-        VIEW_MIXED -> mixed
         VIEW_ALL -> cards.joinToString("\n\n") { it.second }
         else -> keyOutputs.getOrNull(view)?.text.orEmpty()
     }
 
     val outputLabel = when {
         view == VIEW_ALL -> "ALL ${cards.size} OUTPUTS"
-        view == VIEW_MIXED -> "MIXED KEYS"
         interpret -> "NORMAL TEXT"
         else -> "ENCODED"
     }
@@ -250,6 +241,14 @@ fun InterpreterScreen(
     }
 
     // ---- layout ------------------------------------------------------------------------------
+    // Box heights are fractions of the free space; dragging the grip in a box's bottom-right corner changes them.
+    var stackedInput by rememberSaveable { mutableStateOf(0.42f) }
+    var stackedOutput by rememberSaveable { mutableStateOf(0.58f) }
+    var splitInput by rememberSaveable { mutableStateOf(1f) }
+    var splitOutput by rememberSaveable { mutableStateOf(1f) }
+    var keysOpen by rememberSaveable { mutableStateOf(true) }
+    val pxPerDp = LocalDensity.current.density
+
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val split = when (layoutMode) {
             LayoutMode.AUTO -> maxWidth >= 600.dp
@@ -260,7 +259,7 @@ fun InterpreterScreen(
         val outputStyle = if (split) CipherTextStyle.copy(fontSize = 17.sp, lineHeight = 26.sp)
         else CipherTextStyle.copy(fontSize = 21.sp, lineHeight = 32.sp)
 
-        val inputPane: @Composable (Modifier) -> Unit = { paneModifier ->
+        val inputPane: @Composable (Modifier, (Float) -> Unit) -> Unit = { paneModifier, resize ->
             InputPane(
                 interpret = interpret,
                 value = field,
@@ -270,10 +269,11 @@ fun InterpreterScreen(
                 textStyle = textStyle,
                 onPaste = { clipboard.getText()?.text?.let { insertText(it) } },
                 onClear = { clearWithUndo() },
+                onResize = resize,
                 modifier = paneModifier,
             )
         }
-        val outputPane: @Composable (Modifier) -> Unit = { paneModifier ->
+        val outputPane: @Composable (Modifier, (Float) -> Unit) -> Unit = { paneModifier, resize ->
             OutputPane(
                 label = outputLabel,
                 chips = chips,
@@ -284,8 +284,8 @@ fun InterpreterScreen(
                 cards = cards,
                 textStyle = outputStyle,
                 onCopy = { text, message -> copy(text, message) },
-                onReroll = { mixSeed += 1 },
                 onUseAsInput = { useOutputAsInput() },
+                onResize = resize,
                 modifier = paneModifier,
             )
         }
@@ -316,58 +316,91 @@ fun InterpreterScreen(
                 )
             }
 
-            if (split) {
-                if (!imeVisible) {
-                    DirectionBar(
-                        interpret = interpret,
-                        onToggle = { viewModel.setMode(if (interpret) Mode.REVERSE else Mode.INTERPRET) },
-                        modifier = Modifier.padding(vertical = Space.s),
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = Space.l),
-                    horizontalArrangement = Arrangement.spacedBy(Space.m),
-                ) {
-                    inputPane(Modifier.weight(1f).fillMaxHeight())
-                    outputPane(Modifier.weight(1f).fillMaxHeight())
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = Space.l),
-                ) {
-                    Spacer(Modifier.height(Space.m))
-                    // while typing the input gets more room
-                    inputPane(Modifier.weight(if (imeVisible) 1.6f else 1f).fillMaxWidth())
-                    if (imeVisible) {
-                        Spacer(Modifier.height(Space.s))
-                    } else {
-                        DirectionBar(
-                            interpret = interpret,
-                            onToggle = { viewModel.setMode(if (interpret) Mode.REVERSE else Mode.INTERPRET) },
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                val usable = (maxHeight - 56.dp).coerceAtLeast(160.dp)
+                val minFraction = (88.dp / usable).coerceAtMost(1f)
+                // pixels dragged -> change of the fraction
+                fun grow(current: Float, dragPx: Float): Float =
+                    (current + dragPx / pxPerDp / usable.value).coerceIn(minFraction, 1f)
+
+                if (split) {
+                    Column(Modifier.fillMaxSize()) {
+                        if (!imeVisible) {
+                            DirectionBar(
+                                interpret = interpret,
+                                onToggle = { viewModel.setMode(if (interpret) Mode.REVERSE else Mode.INTERPRET) },
+                                modifier = Modifier.padding(vertical = Space.s),
+                            )
+                        }
+                        Row(
                             modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .padding(vertical = Space.s),
-                        )
+                                .fillMaxWidth()
+                                .padding(horizontal = Space.l),
+                            horizontalArrangement = Arrangement.spacedBy(Space.m),
+                        ) {
+                            inputPane(
+                                Modifier.weight(1f).height(usable * splitInput),
+                                { splitInput = grow(splitInput, it) },
+                            )
+                            outputPane(
+                                Modifier.weight(1f).height(usable * splitOutput),
+                                { splitOutput = grow(splitOutput, it) },
+                            )
+                        }
                     }
-                    outputPane(Modifier.weight(if (imeVisible) 1f else 1.5f).fillMaxWidth())
+                } else {
+                    // while typing the input gets the larger share
+                    val inputShare = if (imeVisible) maxOf(stackedInput, 0.62f) else stackedInput
+                    val outputShare = if (imeVisible) minOf(stackedOutput, 0.36f) else stackedOutput
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = Space.l),
+                    ) {
+                        Spacer(Modifier.height(Space.xs))
+                        inputPane(
+                            Modifier.fillMaxWidth().height(usable * inputShare),
+                            { stackedInput = grow(stackedInput, it) },
+                        )
+                        if (imeVisible) {
+                            Spacer(Modifier.height(Space.s))
+                        } else {
+                            DirectionBar(
+                                interpret = interpret,
+                                onToggle = { viewModel.setMode(if (interpret) Mode.REVERSE else Mode.INTERPRET) },
+                                modifier = Modifier.padding(vertical = Space.s),
+                            )
+                        }
+                        outputPane(
+                            Modifier.fillMaxWidth().height(usable * outputShare),
+                            { stackedOutput = grow(stackedOutput, it) },
+                        )
+                        Spacer(Modifier.height(Space.l))
+                    }
                 }
             }
+        }
 
-            Spacer(Modifier.height(Space.s))
-
-            // The key bar only shows while you are typing an encoded text.
-            if (interpret && imeVisible) {
+        // The key bar floats over the bottom edge (just above the keyboard), so it never takes height from the boxes.
+        if (interpret && imeVisible) {
+            if (keysOpen) {
                 KeyStrip(
                     language = language,
                     keymap = keymap,
                     onInsert = { insertText(it) },
                     onBackspace = { backspace() },
+                    onCollapse = { keysOpen = false },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            } else {
+                KeysTab(
+                    onClick = { keysOpen = true },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = Space.l),
                 )
             }
         }
@@ -422,6 +455,7 @@ private fun InputPane(
     textStyle: TextStyle,
     onPaste: () -> Unit,
     onClear: () -> Unit,
+    onResize: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -441,6 +475,7 @@ private fun InputPane(
     PaneCard(
         label = if (interpret) "ENCODED" else "NORMAL TEXT",
         modifier = modifier,
+        onResize = onResize,
         toolbar = {
             IconAction(Icons.Default.ContentPaste, "Paste", onClick = onPaste)
             IconAction(Icons.Default.Clear, "Clear input", onClick = onClear, enabled = value.text.isNotEmpty())
@@ -539,6 +574,8 @@ private fun KeyStrip(
     keymap: KeymapState,
     onInsert: (String) -> Unit,
     onBackspace: () -> Unit,
+    onCollapse: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
     // every different key once, in a-z then A-Z order, captioned with the letter it means first
@@ -553,14 +590,20 @@ private fun KeyStrip(
         }
     }
 
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 8.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = Space.m, end = Space.xs, top = Space.xs, bottom = Space.xs),
+                .padding(start = Space.xs, end = Space.xs, top = Space.xs, bottom = Space.xs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.xs),
         ) {
+            IconAction(Icons.Default.KeyboardArrowDown, "Hide keys", onClick = onCollapse)
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -584,6 +627,31 @@ private fun KeyStrip(
             }
             IconAction(Icons.Default.SpaceBar, "Space", onClick = { onInsert(" ") })
             IconAction(Icons.AutoMirrored.Filled.Backspace, "Delete", onClick = onBackspace)
+        }
+    }
+}
+
+/** The little tab that brings the key bar back. */
+@Composable
+private fun KeysTab(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 6.dp,
+        modifier = modifier.clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)).clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = Space.m, vertical = Space.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+        ) {
+            Text("KEYS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowUp,
+                contentDescription = "Show keys",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.height(18.dp),
+            )
         }
     }
 }
@@ -661,15 +729,15 @@ private fun OutputPane(
     cards: List<Pair<String, String>>,
     textStyle: TextStyle,
     onCopy: (text: String, message: String) -> Unit,
-    onReroll: () -> Unit,
     onUseAsInput: () -> Unit,
+    onResize: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     PaneCard(
         label = label,
         modifier = modifier,
+        onResize = onResize,
         toolbar = {
-            if (view == VIEW_MIXED) IconAction(Icons.Default.Refresh, "Reroll", onClick = onReroll)
             IconAction(
                 Icons.Default.SwapVert,
                 "Use as input",
@@ -734,7 +802,7 @@ private fun OutputPane(
     }
 }
 
-/** Words · KEY 1 2 3 · Mixed · All: the pills wrap, so none is ever cut off. */
+/** Words · KEY 1 2 3 · All: the pills wrap, so none is ever cut off. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OutputSelector(chips: List<ViewChip>, view: Int, onSelect: (Int) -> Unit) {

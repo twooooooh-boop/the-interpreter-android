@@ -2,6 +2,12 @@ package com.twooooooh.interpreter.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -186,6 +192,7 @@ fun PaneCard(
     modifier: Modifier = Modifier,
     toolbar: @Composable RowScope.() -> Unit = {},
     footer: (@Composable () -> Unit)? = null,
+    onResize: ((Float) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
@@ -194,6 +201,7 @@ fun PaneCard(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
+      Box {
         Column {
             Row(
                 modifier = Modifier
@@ -214,6 +222,35 @@ fun PaneCard(
             }
             content()
             footer?.invoke()
+        }
+        // grip in the bottom-right corner: hold it and drag up / down to make the box smaller / larger
+        if (onResize != null) ResizeGrip(onDrag = onResize, modifier = Modifier.align(Alignment.BottomEnd))
+      }
+    }
+}
+
+/** Three small diagonal lines; dragging them vertically reports the dragged pixels. */
+@Composable
+fun ResizeGrip(onDrag: (Float) -> Unit, modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+    val currentOnDrag by rememberUpdatedState(onDrag)
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .pointerInput(Unit) {
+                detectVerticalDragGestures { change, dragAmount ->
+                    change.consume()
+                    currentOnDrag(dragAmount)
+                }
+            },
+        contentAlignment = Alignment.BottomEnd,
+    ) {
+        Canvas(Modifier.padding(10.dp).size(14.dp)) {
+            val w = size.width
+            val h = size.height
+            val stroke = 1.6.dp.toPx()
+            drawLine(color, Offset(w * 0.40f, h), Offset(w, h * 0.40f), strokeWidth = stroke, cap = StrokeCap.Round)
+            drawLine(color, Offset(w * 0.72f, h), Offset(w, h * 0.72f), strokeWidth = stroke, cap = StrokeCap.Round)
         }
     }
 }
