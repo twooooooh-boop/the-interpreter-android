@@ -2,7 +2,9 @@ package com.twooooooh.interpreter.ui.interpreter
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SpaceBar
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -304,18 +307,23 @@ fun InterpreterScreen(
                 )
             }
 
-            LanguageSwitcher(
-                selected = language,
-                onSelect = viewModel::setLanguage,
-                modifier = Modifier.padding(horizontal = Space.l),
-            )
+            // while the keyboard is open the switcher and direction bar step aside, so the boxes keep their room
+            if (!imeVisible) {
+                LanguageSwitcher(
+                    selected = language,
+                    onSelect = viewModel::setLanguage,
+                    modifier = Modifier.padding(horizontal = Space.l),
+                )
+            }
 
             if (split) {
-                DirectionBar(
-                    interpret = interpret,
-                    onToggle = { viewModel.setMode(if (interpret) Mode.REVERSE else Mode.INTERPRET) },
-                    modifier = Modifier.padding(vertical = Space.s),
-                )
+                if (!imeVisible) {
+                    DirectionBar(
+                        interpret = interpret,
+                        onToggle = { viewModel.setMode(if (interpret) Mode.REVERSE else Mode.INTERPRET) },
+                        modifier = Modifier.padding(vertical = Space.s),
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -336,13 +344,17 @@ fun InterpreterScreen(
                     Spacer(Modifier.height(Space.m))
                     // while typing the input gets more room
                     inputPane(Modifier.weight(if (imeVisible) 1.6f else 1f).fillMaxWidth())
-                    DirectionBar(
-                        interpret = interpret,
-                        onToggle = { viewModel.setMode(if (interpret) Mode.REVERSE else Mode.INTERPRET) },
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .padding(vertical = Space.s),
-                    )
+                    if (imeVisible) {
+                        Spacer(Modifier.height(Space.s))
+                    } else {
+                        DirectionBar(
+                            interpret = interpret,
+                            onToggle = { viewModel.setMode(if (interpret) Mode.REVERSE else Mode.INTERPRET) },
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .padding(vertical = Space.s),
+                        )
+                    }
                     outputPane(Modifier.weight(1f).fillMaxWidth())
                 }
             }
@@ -517,7 +529,10 @@ private class HighlightTransformation(
     }
 }
 
-/** One row above the keyboard with every key of the current map (so no symbol keyboard is needed). */
+/**
+ * One row above the keyboard with every key of the current map (so no symbol keyboard is needed).
+ * Tap = type the key. Hold a key = see which letters it stands for.
+ */
 @Composable
 private fun KeyStrip(
     language: CipherLanguage,
@@ -525,31 +540,46 @@ private fun KeyStrip(
     onInsert: (String) -> Unit,
     onBackspace: () -> Unit,
 ) {
-    var upper by rememberSaveable { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
+    // every different key once, in a-z then A-Z order, captioned with the letter it means first
+    val entries = remember(keymap, language) {
+        buildList<Pair<String, Char>> {
+            val seen = HashSet<String>()
+            for (letter in Letters.ALL) {
+                for (key in keymap.keysFor(language, letter)) {
+                    if (seen.add(key)) add(key to keymap.lettersOf(language, key).first())
+                }
+            }
+        }
+    }
 
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = Space.m, end = Space.xs, top = Space.s, bottom = Space.s),
+                .padding(start = Space.m, end = Space.xs, top = Space.xs, bottom = Space.xs),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.s),
+            horizontalArrangement = Arrangement.spacedBy(Space.xs),
         ) {
-            Pill(label = if (upper) "A–Z" else "a–z", selected = true, onClick = { upper = !upper })
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                for (letter in if (upper) Letters.UPPER else Letters.LOWER) {
-                    for (key in keymap.keysFor(language, letter)) {
-                        KeyButton(key = key, letter = letter) {
+                for ((key, letter) in entries) {
+                    KeyButton(
+                        key = key,
+                        letter = letter,
+                        meanings = {
+                            keymap.lettersOf(language, key).map { it to (keymap.keysFor(language, it).indexOf(key) + 1) }
+                        },
+                        onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onInsert(key)
-                        }
-                    }
+                        },
+                        onHold = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                    )
                 }
             }
             IconAction(Icons.Default.SpaceBar, "Space", onClick = { onInsert(" ") })
@@ -558,25 +588,60 @@ private fun KeyStrip(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun KeyButton(key: String, letter: Char, onClick: () -> Unit) {
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        modifier = Modifier.widthIn(min = 36.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .clickable(onClick = onClick)
-                .padding(horizontal = Space.s, vertical = Space.xs),
-            horizontalAlignment = Alignment.CenterHorizontally,
+private fun KeyButton(
+    key: String,
+    letter: Char,
+    meanings: () -> List<Pair<Char, Int>>,
+    onClick: () -> Unit,
+    onHold: () -> Unit,
+) {
+    var showMeanings by remember { mutableStateOf(false) }
+    Box {
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = Modifier.widthIn(min = 36.dp),
         ) {
-            Text(text = key, style = KeyTextStyle, color = MaterialTheme.colorScheme.onSurface)
-            Text(
-                text = letter.toString(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Column(
+                modifier = Modifier
+                    .combinedClickable(
+                        onClick = onClick,
+                        onLongClick = {
+                            onHold()
+                            showMeanings = true
+                        },
+                    )
+                    .padding(horizontal = Space.s, vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(text = key, style = KeyTextStyle, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    text = letter.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        DropdownMenu(expanded = showMeanings, onDismissRequest = { showMeanings = false }) {
+            Column(
+                modifier = Modifier.padding(horizontal = Space.l, vertical = Space.s),
+                verticalArrangement = Arrangement.spacedBy(Space.xs),
+            ) {
+                Text(
+                    text = "$key  stands for",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                meanings().forEachIndexed { index, (meaning, number) ->
+                    Text(
+                        text = "$meaning   ·   its key $number" + if (index == 0) "   (shown first)" else "",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (index == 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
         }
     }
 }
