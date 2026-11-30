@@ -20,13 +20,21 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -253,5 +261,30 @@ fun KeyChip(text: String, primary: Boolean, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         Text(text = text, style = KeyTextStyle.copy(fontSize = 15.sp), color = content)
+    }
+}
+
+/** The message bar at the bottom ("Copied", "Input cleared" …): swipe it left or right to dismiss it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SwipeableSnackbarHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
+    SnackbarHost(hostState = hostState, modifier = modifier) { data ->
+        key(data) {
+            val dismissState = rememberSwipeToDismissBoxState(
+                confirmValueChange = { value ->
+                    if (value != SwipeToDismissBoxValue.Settled) {
+                        data.dismiss()
+                        true
+                    } else {
+                        false
+                    }
+                },
+            )
+            SwipeToDismissBox(
+                state = dismissState,
+                backgroundContent = {},
+                content = { Snackbar(snackbarData = data) },
+            )
+        }
     }
 }

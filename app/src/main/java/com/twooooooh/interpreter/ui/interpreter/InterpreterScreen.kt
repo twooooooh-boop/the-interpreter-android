@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -213,7 +214,7 @@ fun InterpreterScreen(
         val previous = field
         field = TextFieldValue("")
         scope.launch {
-            val result = snackbar.showSnackbar("Input cleared", actionLabel = "Undo")
+            val result = snackbar.showSnackbar("Input cleared", actionLabel = "Undo", duration = SnackbarDuration.Long)
             if (result == SnackbarResult.ActionPerformed) field = previous
         }
     }
