@@ -189,18 +189,6 @@ fun InterpreterScreen(
         field = TextFieldValue(field.text.replaceRange(start, end, text), TextRange(start + text.length))
     }
 
-    fun backspace() {
-        val start = minOf(field.selection.start, field.selection.end)
-        val end = maxOf(field.selection.start, field.selection.end)
-        val text = field.text
-        if (start != end) {
-            field = TextFieldValue(text.removeRange(start, end), TextRange(start))
-        } else if (start > 0) {
-            val cut = if (start >= 2 && Character.isLowSurrogate(text[start - 1]) && Character.isHighSurrogate(text[start - 2])) 2 else 1
-            field = TextFieldValue(text.removeRange(start - cut, start), TextRange(start - cut))
-        }
-    }
-
     fun clearWithUndo() {
         val previous = field
         field = TextFieldValue("")
@@ -246,7 +234,6 @@ fun InterpreterScreen(
     var stackedOutput by rememberSaveable { mutableStateOf(0.58f) }
     var splitInput by rememberSaveable { mutableStateOf(1f) }
     var splitOutput by rememberSaveable { mutableStateOf(1f) }
-    var keysOpen by rememberSaveable { mutableStateOf(true) }
     val pxPerDp = LocalDensity.current.density
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -385,25 +372,6 @@ fun InterpreterScreen(
                 }
             }
         }
-
-        // The key bar floats over the bottom edge (just above the keyboard), so it never takes height from the boxes.
-        if (interpret && imeVisible) {
-            if (keysOpen) {
-                KeyStrip(
-                    language = language,
-                    keymap = keymap,
-                    onInsert = { insertText(it) },
-                    onBackspace = { backspace() },
-                    onCollapse = { keysOpen = false },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-            } else {
-                KeysTab(
-                    onClick = { keysOpen = true },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = Space.l),
-                )
-            }
-        }
     }
 }
 
@@ -524,7 +492,7 @@ private fun InputPane(
                     Box(Modifier.fillMaxWidth()) {
                         if (value.text.isEmpty()) {
                             Text(
-                                text = if (interpret) "Paste encoded text, or tap here and use the key bar…" else "Type normal text…",
+                                text = if (interpret) "Paste or type encoded text…" else "Type normal text…",
                                 style = textStyle,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                             )
@@ -561,156 +529,6 @@ private class HighlightTransformation(
             }
         }
         return TransformedText(styled, OffsetMapping.Identity)
-    }
-}
-
-/**
- * One row above the keyboard with every key of the current map (so no symbol keyboard is needed).
- * Tap = type the key. Hold a key = see which letters it stands for.
- */
-@Composable
-private fun KeyStrip(
-    language: CipherLanguage,
-    keymap: KeymapState,
-    onInsert: (String) -> Unit,
-    onBackspace: () -> Unit,
-    onCollapse: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val haptic = LocalHapticFeedback.current
-    // every different key once, in a-z then A-Z order, captioned with the letter it means first
-    val entries = remember(keymap, language) {
-        buildList<Pair<String, Char>> {
-            val seen = HashSet<String>()
-            for (letter in Letters.ALL) {
-                for (key in keymap.keysFor(language, letter)) {
-                    if (seen.add(key)) add(key to keymap.lettersOf(language, key).first())
-                }
-            }
-        }
-    }
-
-    Surface(
-        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 8.dp,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = Space.xs, end = Space.xs, top = Space.xs, bottom = Space.xs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.xs),
-        ) {
-            IconAction(Icons.Default.KeyboardArrowDown, "Hide keys", onClick = onCollapse)
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                for ((key, letter) in entries) {
-                    KeyButton(
-                        key = key,
-                        letter = letter,
-                        meanings = {
-                            keymap.lettersOf(language, key).map { it to (keymap.keysFor(language, it).indexOf(key) + 1) }
-                        },
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onInsert(key)
-                        },
-                        onHold = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-                    )
-                }
-            }
-            IconAction(Icons.Default.SpaceBar, "Space", onClick = { onInsert(" ") })
-            IconAction(Icons.AutoMirrored.Filled.Backspace, "Delete", onClick = onBackspace)
-        }
-    }
-}
-
-/** The little tab that brings the key bar back. */
-@Composable
-private fun KeysTab(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 6.dp,
-        modifier = modifier.clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)).clickable(onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = Space.m, vertical = Space.xs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.xs),
-        ) {
-            Text("KEYS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
-            Icon(
-                imageVector = Icons.Default.KeyboardArrowUp,
-                contentDescription = "Show keys",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.height(18.dp),
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun KeyButton(
-    key: String,
-    letter: Char,
-    meanings: () -> List<Pair<Char, Int>>,
-    onClick: () -> Unit,
-    onHold: () -> Unit,
-) {
-    var showMeanings by remember { mutableStateOf(false) }
-    Box {
-        Surface(
-            shape = MaterialTheme.shapes.small,
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            modifier = Modifier.widthIn(min = 36.dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .combinedClickable(
-                        onClick = onClick,
-                        onLongClick = {
-                            onHold()
-                            showMeanings = true
-                        },
-                    )
-                    .padding(horizontal = Space.s, vertical = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(text = key, style = KeyTextStyle, color = MaterialTheme.colorScheme.onSurface)
-                Text(
-                    text = letter.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        DropdownMenu(expanded = showMeanings, onDismissRequest = { showMeanings = false }) {
-            Column(
-                modifier = Modifier.padding(horizontal = Space.l, vertical = Space.s),
-                verticalArrangement = Arrangement.spacedBy(Space.xs),
-            ) {
-                Text(
-                    text = "$key  stands for",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                meanings().forEachIndexed { index, (meaning, number) ->
-                    Text(
-                        text = "$meaning   ·   its key $number" + if (index == 0) "   (shown first)" else "",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (index == 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-        }
     }
 }
 

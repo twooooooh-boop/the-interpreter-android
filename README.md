@@ -66,8 +66,7 @@ Key 1 is always the plain encoding. **Use as input** sends an output back in as 
 ## Look and feel
 One slim top bar per screen with icon actions (save, ⋮ menu), one segmented language switch, one tap-to-flip direction bar
 (**Encoded → Normal** / **Normal → Encoded**) and flat bordered panes. **Layout** (⋮ menu): *automatic* = stacked on phones,
-side by side on wide screens / landscape · *side by side* · *stacked*. The key bar (one row with every key; **hold a key** to see which letters it stands for) floats over the bottom edge, just above the keyboard, only while you type
-an encoded text (it never takes height from the boxes; collapse it to a small KEYS tab). **Drag the grip in the bottom-right corner of a box up / down to resize it**, and the tab bar, language switch and direction bar hide while the keyboard is open, so the boxes keep their room. Settings shows the letters as a compact two-column grid;
+side by side on wide screens / landscape · *side by side* · *stacked*. **Drag the grip in the bottom-right corner of a box up / down to resize it**, and the tab bar, language switch and direction bar hide while the keyboard is open, so the boxes keep their room. Settings shows the letters as a compact two-column grid;
 Backup / Restore / Reset are in its ⋮ menu. Spacing uses one scale (4 / 8 / 12 / 16 / 24 dp) from `ui/theme/Dimens.kt`;
 shared parts (top bar, icon buttons, segmented control, pills, pane cards) live in `ui/Components.kt`.
 Input: cursor-aware paste / key insert / delete · recognised keys tinted, unreadable symbols underlined red with a counter ·
