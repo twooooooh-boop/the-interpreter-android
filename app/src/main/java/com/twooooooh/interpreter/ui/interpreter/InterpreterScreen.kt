@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -229,9 +230,8 @@ fun InterpreterScreen(
     }
 
     // ---- layout ------------------------------------------------------------------------------
-    // Box heights are fractions of the free space; dragging the grip in a box's bottom-right corner changes them.
-    var stackedInput by rememberSaveable { mutableStateOf(0.42f) }
-    var stackedOutput by rememberSaveable { mutableStateOf(0.58f) }
+    // Box sizes are fractions of the free space; dragging the grip in a box's bottom-right corner changes them.
+    var stackedSplit by rememberSaveable { mutableStateOf(0.42f) }   // share of the input box (stacked layout)
     var splitInput by rememberSaveable { mutableStateOf(1f) }
     var splitOutput by rememberSaveable { mutableStateOf(1f) }
     val pxPerDp = LocalDensity.current.density
@@ -303,72 +303,76 @@ fun InterpreterScreen(
                 )
             }
 
-            BoxWithConstraints(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) {
-                val usable = (maxHeight - 56.dp).coerceAtLeast(160.dp)
-                val minFraction = (88.dp / usable).coerceAtMost(1f)
-                // pixels dragged -> change of the fraction
-                fun grow(current: Float, dragPx: Float): Float =
-                    (current + dragPx / pxPerDp / usable.value).coerceIn(minFraction, 1f)
+            // Everything under the switcher is laid out with weights, so both boxes always end INSIDE the
+            // screen: above the tab bar, with padding all around. The keyboard only changes how it is shared.
+            var splitHeightPx by remember { mutableStateOf(0) }     // side by side: height of the row of boxes
+            var inputPx by remember { mutableStateOf(0) }           // stacked: height of each box
+            var outputPx by remember { mutableStateOf(0) }
+            val minPanePx = 88f * pxPerDp                           // a box never gets smaller than 88 dp
 
-                if (split) {
-                    Column(Modifier.fillMaxSize()) {
-                        if (!imeVisible) {
-                            DirectionBar(
-                                interpret = interpret,
-                                onToggle = { viewModel.setMode(if (interpret) Mode.REVERSE else Mode.INTERPRET) },
-                                modifier = Modifier.padding(vertical = Space.s),
-                            )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = Space.l),
-                            horizontalArrangement = Arrangement.spacedBy(Space.m),
-                        ) {
-                            inputPane(
-                                Modifier.weight(1f).height(usable * splitInput),
-                                { splitInput = grow(splitInput, it) },
-                            )
-                            outputPane(
-                                Modifier.weight(1f).height(usable * splitOutput),
-                                { splitOutput = grow(splitOutput, it) },
-                            )
-                        }
-                    }
-                } else {
-                    // while typing the input gets the larger share
-                    val inputShare = if (imeVisible) maxOf(stackedInput, 0.62f) else stackedInput
-                    val outputShare = if (imeVisible) minOf(stackedOutput, 0.36f) else stackedOutput
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = Space.l),
-                    ) {
-                        Spacer(Modifier.height(Space.xs))
-                        inputPane(
-                            Modifier.fillMaxWidth().height(usable * inputShare),
-                            { stackedInput = grow(stackedInput, it) },
+            // pixels dragged -> new fraction (never below the minimum, never above 1)
+            fun grow(current: Float, dragPx: Float, totalPx: Int): Float {
+                if (totalPx <= 0) return current
+                return (current + dragPx / totalPx).coerceIn((minPanePx / totalPx).coerceAtMost(1f), 1f)
+            }
+
+            if (split) {
+                if (!imeVisible) {
+                    DirectionBar(
+                        interpret = interpret,
+                        onToggle = { viewModel.setMode(if (interpret) Mode.REVERSE else Mode.INTERPRET) },
+                        modifier = Modifier.padding(vertical = Space.s),
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(start = Space.l, end = Space.l, bottom = Space.l)
+                        .onSizeChanged { splitHeightPx = it.height },
+                    horizontalArrangement = Arrangement.spacedBy(Space.m),
+                ) {
+                    val minFraction = if (splitHeightPx > 0) (minPanePx / splitHeightPx).coerceAtMost(1f) else 0.3f
+                    inputPane(
+                        Modifier.weight(1f).fillMaxHeight(splitInput.coerceIn(minFraction, 1f)),
+                        { splitInput = grow(splitInput, it, splitHeightPx) },
+                    )
+                    outputPane(
+                        Modifier.weight(1f).fillMaxHeight(splitOutput.coerceIn(minFraction, 1f)),
+                        { splitOutput = grow(splitOutput, it, splitHeightPx) },
+                    )
+                }
+            } else {
+                // one shared split: dragging a box bigger makes the other one smaller, the total never changes
+                val space = inputPx + outputPx
+                val minShare = if (space > 0) (minPanePx / space).coerceAtMost(0.5f) else 0.2f
+                // while typing the input gets the larger share
+                val share = (if (imeVisible) maxOf(stackedSplit, 0.62f) else stackedSplit)
+                    .coerceIn(minShare, 1f - minShare)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(start = Space.l, end = Space.l, bottom = Space.l),
+                ) {
+                    Spacer(Modifier.height(Space.xs))
+                    inputPane(
+                        Modifier.fillMaxWidth().weight(share).onSizeChanged { inputPx = it.height },
+                        { if (space > 0) stackedSplit = (share + it / space).coerceIn(minShare, 1f - minShare) },
+                    )
+                    if (imeVisible) {
+                        Spacer(Modifier.height(Space.s))
+                    } else {
+                        DirectionBar(
+                            interpret = interpret,
+                            onToggle = { viewModel.setMode(if (interpret) Mode.REVERSE else Mode.INTERPRET) },
+                            modifier = Modifier.padding(vertical = Space.s),
                         )
-                        if (imeVisible) {
-                            Spacer(Modifier.height(Space.s))
-                        } else {
-                            DirectionBar(
-                                interpret = interpret,
-                                onToggle = { viewModel.setMode(if (interpret) Mode.REVERSE else Mode.INTERPRET) },
-                                modifier = Modifier.padding(vertical = Space.s),
-                            )
-                        }
-                        outputPane(
-                            Modifier.fillMaxWidth().height(usable * outputShare),
-                            { stackedOutput = grow(stackedOutput, it) },
-                        )
-                        Spacer(Modifier.height(Space.l))
                     }
+                    outputPane(
+                        Modifier.fillMaxWidth().weight(1f - share).onSizeChanged { outputPx = it.height },
+                        { if (space > 0) stackedSplit = (share - it / space).coerceIn(minShare, 1f - minShare) },
+                    )
                 }
             }
         }
