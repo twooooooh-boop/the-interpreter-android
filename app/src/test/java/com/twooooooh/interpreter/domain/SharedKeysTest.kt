@@ -159,4 +159,19 @@ class SharedKeysTest {
         )
         assertEquals("Y", plan.files[2].content)
     }
+
+    @Test
+    fun symbolSharedAtTheSameKeyNumberStillShowsBothLetters() {
+        // Cyrillic Ze is M's 2nd key AND W's 2nd key; Ghe-bar is G's 1st key and T's 4th key
+        val table = DefaultKeys.of(demon).toMutableMap()
+        table['M'] = listOf("\u03A3", "\u0417")
+        table['W'] = listOf("\u0292", "\u0417")
+        table['G'] = listOf("\u04AE")
+        table['T'] = listOf("\u03B3", "\u04AE")
+        val t = KeymapState().importMaps(mapOf(demon to table)).tables(demon)
+        val input = "\u0417 \u04AE"
+        assertEquals("M G", Interpreter.decode(input, t))
+        assertEquals("W T", Interpreter.decodeChoice(input, t, 2))
+        assertEquals(listOf("M G", "M T", "W T"), Interpreter.readings(input, t).map { it.text })
+    }
 }

@@ -52,6 +52,7 @@ class InterpreterViewModel(application: Application) : AndroidViewModel(applicat
                     extraOutputs = readings.drop(1).map { it.text },
                     extraBaseName = "output(NORMAL)",
                     extraNumbers = readings.drop(1).map { it.index + 1 },
+                    extraTags = readings.drop(1).map { it.fileTag },
                 )
             }
             val name = app.saves.write(root, plan)

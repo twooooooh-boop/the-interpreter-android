@@ -111,7 +111,7 @@ private const val VIEW_ALL = -2
 private data class ViewChip(val view: Int, val label: String)
 
 /** One output of a "Key n" pill; [number] is the key number shown to the user (Key 1 = 1). */
-private class KeyOutput(val number: Int, val text: String)
+private class KeyOutput(val chip: String, val title: String, val text: String)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -137,9 +137,9 @@ fun InterpreterScreen(
     //  Interpret: the text decoded as if it was written with every letter's n-th key (decoded text).
     val keyOutputs = remember(input, mode, tables) {
         if (interpret) {
-            Interpreter.readings(input, tables).map { KeyOutput(it.index + 1, it.text) }
+            Interpreter.readings(input, tables).map { KeyOutput(it.chip, it.title, it.text) }
         } else {
-            Interpreter.allVariants(input, tables).mapIndexed { i, text -> KeyOutput(i + 1, text) }
+            Interpreter.allVariants(input, tables).mapIndexed { i, text -> KeyOutput("${i + 1}", "KEY ${i + 1}", text) }
         }
     }
     val normalText = remember(input, mode, tables) { if (interpret) Interpreter.decode(input, tables) else "" }
@@ -152,7 +152,7 @@ fun InterpreterScreen(
         buildList<ViewChip> {
             if (interpret && ambiguous) add(ViewChip(VIEW_WORDS, "Words"))
             if (ambiguous || keyOutputs.size > 1) {
-                keyOutputs.forEachIndexed { i, out -> add(ViewChip(i, "${out.number}")) }
+                keyOutputs.forEachIndexed { i, out -> add(ViewChip(i, out.chip)) }
                 if (keyOutputs.size > 1) add(ViewChip(VIEW_ALL, "All"))
             }
         }
@@ -166,7 +166,7 @@ fun InterpreterScreen(
     val wordLayout = remember(input, tables, view, interpret) {
         if (interpret && view == VIEW_WORDS) Interpreter.readWords(input, tables) else null
     }
-    val cards = remember(keyOutputs) { keyOutputs.map { "KEY ${it.number}" to it.text } }
+    val cards = remember(keyOutputs) { keyOutputs.map { it.title to it.text } }
     val output = when (view) {
         VIEW_WORDS, VIEW_NORMAL -> normalText
         VIEW_ALL -> cards.joinToString("\n\n") { it.second }

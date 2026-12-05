@@ -130,8 +130,16 @@ object Interpreter {
     // another (for example "\u041B" = V and Y): Key 1 reads it as V, Key 3 reads it as Y.
     // A symbol that is not an n-th key of any letter keeps its normal (first) meaning.
 
-    /** One decoded reading; [index] is 0-based (Key 1 = 0). */
-    class Reading(val index: Int, val text: String)
+    /**
+     * One decoded reading. [choice] 0 = a "Key n" reading ([index] is 0-based, Key 1 = 0).
+     * [choice] >= 2 = a "choice" reading: every ambiguous symbol takes its [choice]-th ranked meaning
+     * (so a symbol shared by M and W at the same key number can still show BOTH letters).
+     */
+    class Reading(val index: Int, val text: String, val choice: Int = 0) {
+        val chip: String get() = if (choice == 0) "${index + 1}" else "A$choice"
+        val title: String get() = if (choice == 0) "KEY ${index + 1}" else "CHOICE $choice"
+        val fileTag: String get() = if (choice == 0) "key${index + 1}" else "choice$choice"
+    }
 
     private fun keyNumber(letter: String, key: String, tables: CipherTables): Int =
         tables.keysByLetter[letter[0]]?.indexOf(key) ?: -1
@@ -161,8 +169,25 @@ object Interpreter {
             val text = decodeReading(input, tables, i)
             if (seen.add(text)) out.add(Reading(i, text))
         }
+        // Symbols shared by letters at the SAME key number (M and W both own "\u0417" as key 2) never
+        // split by key number, so also read the text with everyone's 2nd, 3rd ... ranked meaning.
+        for (c in 2..maxMeanings(input, tables)) {
+            val text = decodeChoice(input, tables, c)
+            if (seen.add(text)) out.add(Reading(c - 1, text, c))
+        }
         return out
     }
+
+    /** Most letters any single symbol of [input] stands for (at least 1). */
+    private fun maxMeanings(input: String, tables: CipherTables): Int {
+        var most = 1
+        for (t in tokenize(input, tables)) if (t.kind == TokenKind.KEY) most = maxOf(most, 1 + t.alternates.size)
+        return most
+    }
+
+    /** Every ambiguous symbol takes its [choice]-th ranked meaning (1 = the normal decode); fewer meanings -> the first. */
+    fun decodeChoice(input: String, tables: CipherTables, choice: Int): String =
+        decodeWith(input, tables) { _, meanings -> meanings.getOrElse(choice - 1) { meanings[0] } }
 
     /** Every ambiguous key gets a random one of its meanings. Same [seed] = same result. */
     fun decodeMixed(input: String, tables: CipherTables, seed: Long): String {
