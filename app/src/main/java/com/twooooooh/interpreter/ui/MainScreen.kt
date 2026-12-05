@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -43,6 +44,7 @@ fun MainScreen() {
     val imeVisible = WindowInsets.isImeVisible
     var selected by rememberSaveable { mutableIntStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
+    val stateHolder = rememberSaveableStateHolder()   // keeps each tab's fields when you switch away and back
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -67,10 +69,13 @@ fun MainScreen() {
                 .consumeWindowInsets(inner)
                 .imePadding(),
         ) {
-            when (Destination.entries[selected]) {
-                Destination.INTERPRETER -> InterpreterScreen(snackbar)
-                Destination.SAVES -> SavesScreen()
-                Destination.SETTINGS -> SettingsScreen(snackbar)
+            val current = Destination.entries[selected]
+            stateHolder.SaveableStateProvider(current.name) {
+                when (current) {
+                    Destination.INTERPRETER -> InterpreterScreen(snackbar)
+                    Destination.SAVES -> SavesScreen()
+                    Destination.SETTINGS -> SettingsScreen(snackbar)
+                }
             }
         }
     }

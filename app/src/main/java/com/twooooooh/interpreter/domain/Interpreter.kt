@@ -136,9 +136,8 @@ object Interpreter {
      * (so a symbol shared by M and W at the same key number can still show BOTH letters).
      */
     class Reading(val index: Int, val text: String, val choice: Int = 0) {
-        val chip: String get() = if (choice == 0) "${index + 1}" else "A$choice"
-        val title: String get() = if (choice == 0) "KEY ${index + 1}" else "CHOICE $choice"
-        val fileTag: String get() = if (choice == 0) "key${index + 1}" else "choice$choice"
+        /** How this reading was made (shown next to its plain 1..n number). */
+        val caption: String get() = if (choice == 0) "Key ${index + 1}" else "Choice $choice"
     }
 
     private fun keyNumber(letter: String, key: String, tables: CipherTables): Int =

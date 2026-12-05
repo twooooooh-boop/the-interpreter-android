@@ -137,7 +137,7 @@ fun InterpreterScreen(
     //  Interpret: the text decoded as if it was written with every letter's n-th key (decoded text).
     val keyOutputs = remember(input, mode, tables) {
         if (interpret) {
-            Interpreter.readings(input, tables).map { KeyOutput(it.chip, it.title, it.text) }
+            Interpreter.readings(input, tables).mapIndexed { i, r -> KeyOutput("${i + 1}", "${i + 1} · ${r.caption}", r.text) }
         } else {
             Interpreter.allVariants(input, tables).mapIndexed { i, text -> KeyOutput("${i + 1}", "KEY ${i + 1}", text) }
         }
