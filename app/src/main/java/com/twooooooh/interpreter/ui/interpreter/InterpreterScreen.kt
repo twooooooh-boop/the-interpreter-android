@@ -2,6 +2,13 @@ package com.twooooooh.interpreter.ui.interpreter
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -295,7 +302,10 @@ fun InterpreterScreen(
             }
 
             // while the keyboard is open the switcher and direction bar step aside, so the boxes keep their room
-            if (!imeVisible) {
+            // (they slide and fade instead of popping, so the boxes glide with the keyboard)
+            val barEnter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(220))
+            val barExit = shrinkVertically(animationSpec = tween(220)) + fadeOut(animationSpec = tween(220))
+            AnimatedVisibility(visible = !imeVisible, enter = barEnter, exit = barExit) {
                 LanguageSwitcher(
                     selected = language,
                     onSelect = viewModel::setLanguage,
@@ -317,7 +327,7 @@ fun InterpreterScreen(
             }
 
             if (split) {
-                if (!imeVisible) {
+                AnimatedVisibility(visible = !imeVisible, enter = barEnter, exit = barExit) {
                     DirectionBar(
                         interpret = interpret,
                         onToggle = { viewModel.setMode(if (interpret) Mode.REVERSE else Mode.INTERPRET) },
@@ -346,8 +356,13 @@ fun InterpreterScreen(
                 // one shared split: dragging a box bigger makes the other one smaller, the total never changes
                 val space = inputPx + outputPx
                 val minShare = if (space > 0) (minPanePx / space).coerceAtMost(0.5f) else 0.2f
-                // while typing the input gets the larger share
-                val share = (if (imeVisible) maxOf(stackedSplit, 0.62f) else stackedSplit)
+                // while typing the input gets the larger share (eased in and out with the keyboard)
+                val typingBoost by animateFloatAsState(
+                    targetValue = if (imeVisible) 1f else 0f,
+                    animationSpec = tween(220),
+                    label = "typingBoost",
+                )
+                val share = (stackedSplit + (maxOf(stackedSplit, 0.62f) - stackedSplit) * typingBoost)
                     .coerceIn(minShare, 1f - minShare)
                 Column(
                     modifier = Modifier
@@ -360,13 +375,12 @@ fun InterpreterScreen(
                         Modifier.fillMaxWidth().weight(share).onSizeChanged { inputPx = it.height },
                         { if (space > 0) stackedSplit = (share + it / space).coerceIn(minShare, 1f - minShare) },
                     )
-                    if (imeVisible) {
-                        Spacer(Modifier.height(Space.s))
-                    } else {
+                    Spacer(Modifier.height(Space.s))
+                    AnimatedVisibility(visible = !imeVisible, enter = barEnter, exit = barExit) {
                         DirectionBar(
                             interpret = interpret,
                             onToggle = { viewModel.setMode(if (interpret) Mode.REVERSE else Mode.INTERPRET) },
-                            modifier = Modifier.padding(vertical = Space.s),
+                            modifier = Modifier.padding(bottom = Space.s),
                         )
                     }
                     outputPane(

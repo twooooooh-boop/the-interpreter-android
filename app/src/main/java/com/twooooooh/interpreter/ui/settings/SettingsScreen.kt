@@ -299,6 +299,8 @@ private fun KeyEditorSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var newKey by remember(letter) { mutableStateOf("") }
+    var pendingRemove by remember(letter) { mutableStateOf<Int?>(null) }    // index of the key waiting for a yes/no
+    var confirmClearAll by remember(letter) { mutableStateOf(false) }
     val message = viewModel.message
 
     fun submit() {
@@ -399,7 +401,7 @@ private fun KeyEditorSheet(
                         } else {
                             TextButton(onClick = { viewModel.makePrimary(index) }) { Text("Make primary") }
                         }
-                        IconButton(onClick = { viewModel.removeKey(index) }) {
+                        IconButton(onClick = { pendingRemove = index }) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
                                 contentDescription = "Delete key",
@@ -417,13 +419,53 @@ private fun KeyEditorSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 OutlinedButton(
-                    onClick = viewModel::clearLetter,
+                    onClick = { confirmClearAll = true },
                     enabled = keys.isNotEmpty(),
                     modifier = Modifier.weight(1f),
                 ) { Text("Clear all") }
                 Button(onClick = viewModel::closeEditor, modifier = Modifier.weight(1f)) { Text("Done") }
             }
         }
+    }
+
+    pendingRemove?.let { index ->
+        val key = keys.getOrNull(index)
+        if (key == null) {
+            pendingRemove = null
+        } else {
+            AlertDialog(
+                onDismissRequest = { pendingRemove = null },
+                title = { Text("Remove this key?") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(key, style = KeyTextStyle.copy(fontSize = 28.sp))
+                        Text("It will stop standing for $letter in ${language.displayName}.")
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        viewModel.removeKey(index)
+                        pendingRemove = null
+                    }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = { TextButton(onClick = { pendingRemove = null }) { Text("Cancel") } },
+            )
+        }
+    }
+
+    if (confirmClearAll) {
+        AlertDialog(
+            onDismissRequest = { confirmClearAll = false },
+            title = { Text("Remove all keys?") },
+            text = { Text("All ${keys.size} keys of $letter in ${language.displayName} will be removed, and $letter will not decode until you add one.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.clearLetter()
+                    confirmClearAll = false
+                }) { Text("Remove all", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmClearAll = false }) { Text("Cancel") } },
+        )
     }
 }
 
