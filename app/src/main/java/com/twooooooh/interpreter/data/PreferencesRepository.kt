@@ -37,6 +37,15 @@ class PreferencesRepository(context: Context) {
         prefs.edit().putString(KEY_SAVE_FOLDER, value).apply()
     }
 
+    /** Pinned folders of the saves list, as paths relative to the saves root ("folder" or "folder/sub"). */
+    private val _pinnedFolders = MutableStateFlow(prefs.getStringSet(KEY_PINNED, null)?.toSet() ?: emptySet())
+    val pinnedFolders: StateFlow<Set<String>> = _pinnedFolders.asStateFlow()
+
+    fun setPinnedFolders(value: Set<String>) {
+        _pinnedFolders.value = value
+        prefs.edit().putStringSet(KEY_PINNED, value.toSet()).apply()
+    }
+
     private val _layoutMode = MutableStateFlow(LayoutMode.fromName(prefs.getString(KEY_LAYOUT, null)))
     val layoutMode: StateFlow<LayoutMode> = _layoutMode.asStateFlow()
 
@@ -60,5 +69,6 @@ class PreferencesRepository(context: Context) {
         const val KEY_MODE = "mode"
         const val KEY_LAYOUT = "layout_mode"
         const val KEY_SAVE_FOLDER = "save_folder"
+        const val KEY_PINNED = "pinned_folders"
     }
 }

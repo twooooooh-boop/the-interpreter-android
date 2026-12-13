@@ -85,7 +85,7 @@ fun MainScreen() {
             stateHolder.SaveableStateProvider(current.name) {
                 when (current) {
                     Destination.INTERPRETER -> InterpreterScreen(snackbar)
-                    Destination.SAVES -> SavesScreen()
+                    Destination.SAVES -> SavesScreen(snackbar)
                     Destination.SETTINGS -> SettingsScreen(snackbar)
                 }
             }
